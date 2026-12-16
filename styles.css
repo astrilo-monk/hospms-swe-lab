@@ -147,3 +147,4 @@ code { background: var(--bg); padding: 0 0.3rem; border-radius: 4px; font-family
   .bill-modal { box-shadow: none; max-width: none; }
   .bill-modal-actions { display: none; }
 }
+.error-banner { background: #fff1f1; color: var(--danger); border-bottom-color: var(--danger); font-weight: 600; }
