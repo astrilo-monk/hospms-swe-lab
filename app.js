@@ -30,6 +30,8 @@ function fmtDateTime(v) {
 }
 const isValidEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const isValidPatientId = (p) => /^P-\d+$/.test(p);
+// Accepts "P-1001", "p1001", "1001" → "P-1001"
+const normalizePid = (raw) => { const m = raw.trim().match(/^p?-?\s*(\d+)$/i); return m ? `P-${m[1]}` : raw.trim().toUpperCase(); };
 
 // ─── data store ─────────────────────────────────────────────────
 function seedDB() {
@@ -180,7 +182,8 @@ function initDoctorConsole() {
   renderDocMeds();
   $("doc-rx-no").textContent = "—"; $("doc-rx-patient").textContent = "—";
   $("doc-rx-date").textContent = fmtDate(todayISO()); $("doc-rx-doctor").textContent = currentUser.name;
-  hideErrors("doc-lookup-error", "doc-pid-empty-error", "doc-pid-format-error", "doc-med-error", "doc-save-error", "doc-save-success");
+  hideErrors("doc-lookup-error", "doc-lookup-ok", "doc-pid-empty-error", "doc-pid-format-error", "doc-med-error", "doc-save-error", "doc-save-success", "reg-error", "reg-success");
+  hide("doc-reg-form"); $("doc-reg-toggle").textContent = "+ Add patient";
   renderDocAppointments();
 }
 
@@ -188,6 +191,28 @@ function resetDocPatientPanels() {
   $("doc-patient-history").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
   $("doc-lab-status").innerHTML = `<span class="empty-state">Load a patient to see their lab tests.</span>`;
   $("doc-lab-total").textContent = "0";
+}
+
+function registerPatient(e) {
+  e.preventDefault();
+  hideErrors("reg-error", "reg-success");
+  const fail = (msg) => { $("reg-error").textContent = msg; show("reg-error"); };
+  const name = $("reg-name").value.trim();
+  const ageRaw = $("reg-age").value.trim();
+  const phone = $("reg-phone").value.trim();
+  if (!name || !ageRaw) return fail("Name and age are required.");
+  if (!/^\d+$/.test(ageRaw) || +ageRaw > 120) return fail("Enter a valid age (0–120).");
+  if (phone && !/^\d{10}$/.test(phone)) return fail("Phone number must be 10 digits.");
+  const id = `P-${nextId("patient")}`;
+  DB.patients[id] = { id, name, age: +ageRaw, phone, gender: $("reg-gender").value, bloodGroup: $("reg-blood").value,
+    history: $("reg-history").value.trim() || "New patient — no history recorded yet." };
+  saveDB();
+  $("doc-reg-form").reset();
+  hide("doc-reg-form"); $("doc-reg-toggle").textContent = "+ Add patient";
+  $("reg-success").textContent = `${name} registered with Patient ID ${id}. Loaded below — you can prescribe now.`;
+  show("reg-success");
+  $("doc-patient-id").value = id;
+  fetchDocPatient();
 }
 
 function renderDocAppointments() {
@@ -208,12 +233,12 @@ function renderDocAppointments() {
 }
 
 function fetchDocPatient() {
-  hideErrors("doc-lookup-error", "doc-pid-empty-error", "doc-pid-format-error", "doc-save-error", "doc-save-success");
+  hideErrors("doc-lookup-error", "doc-lookup-ok", "doc-pid-empty-error", "doc-pid-format-error", "doc-save-error", "doc-save-success");
   const raw = $("doc-patient-id").value.trim();
   docLoadedPatient = null;
   resetDocPatientPanels();
   if (!raw) return show("doc-pid-empty-error");
-  const pid = raw.toUpperCase();
+  const pid = normalizePid(raw);
   if (!isValidPatientId(pid)) return show("doc-pid-format-error");
   const pat = DB.patients[pid];
   if (!pat) return show("doc-lookup-error");
@@ -222,6 +247,8 @@ function fetchDocPatient() {
   $("doc-rx-patient").textContent = `${pat.name} (${pat.id})`;
   renderDocHistory();
   renderDocLabs();
+  $("doc-lookup-ok").textContent = `Loaded ${pat.name} (${pat.id}).`;
+  show("doc-lookup-ok");
 }
 
 function renderDocHistory() {
@@ -355,13 +382,13 @@ function renderPharmStock() {
 }
 
 function fetchPharmPatient() {
-  hideErrors("pharm-lookup-error", "pharm-pid-empty-error", "pharm-pid-format-error", "pharm-bill-error", "pharm-bill-success");
+  hideErrors("pharm-lookup-error", "pharm-lookup-ok", "pharm-pid-empty-error", "pharm-pid-format-error", "pharm-bill-error", "pharm-bill-success");
   const raw = $("pharm-patient-id").value.trim();
   pharmLoadedPatient = null;
   resetPharmPanels();
   recalcPharmacyBill();
   if (!raw) return show("pharm-pid-empty-error");
-  const pid = raw.toUpperCase();
+  const pid = normalizePid(raw);
   if (!isValidPatientId(pid)) return show("pharm-pid-format-error");
   const pat = DB.patients[pid];
   if (!pat) return show("pharm-lookup-error");
@@ -372,6 +399,8 @@ function fetchPharmPatient() {
   $("pharm-bill-pid").textContent = pat.id;
   renderPharmRxPicker();
   renderPharmBillHistory();
+  $("pharm-lookup-ok").textContent = `Loaded ${pat.name} (${pat.id}).`;
+  show("pharm-lookup-ok");
 }
 
 function renderPharmRxPicker(selectedRx) {
@@ -717,6 +746,10 @@ const ACTIONS = {
     el.classList.toggle("active", docSelectedTests.has(d.test));
     $("doc-lab-count").textContent = docSelectedTests.size;
   },
+  "toggle-reg": () => {
+    const f = $("doc-reg-form"); const opening = f.classList.contains("hidden");
+    f.classList.toggle("hidden", !opening); $("doc-reg-toggle").textContent = opening ? "Cancel" : "+ Add patient"; hide("reg-success");
+  },
   "remove-med": (d) => { docDraftMeds.splice(+d.idx, 1); renderDocMeds(); },
   "appt-status": (d) => {
     const a = DB.appointments.find((x) => x.id === d.id);
@@ -764,6 +797,7 @@ function bindEvents() {
   $("doc-patient-id").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchDocPatient(); });
   $("doc-add-med-btn").addEventListener("click", addDocMed);
   $("doc-save-rx-btn").addEventListener("click", saveDocPrescription);
+  $("doc-reg-form").addEventListener("submit", registerPatient);
 
   $("pharm-fetch-btn").addEventListener("click", fetchPharmPatient);
   $("pharm-patient-id").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchPharmPatient(); });
