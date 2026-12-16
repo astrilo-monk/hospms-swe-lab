@@ -1,194 +1,136 @@
-// Seed Data aligned with Group 3 HMIS Case Study
-const STAFF_ACCOUNTS = [
-  { name: "Dr. Demo", role: "Doctor", department: "General Medicine", email: "doctor@example.org", password: "demo", onDuty: true },
-  { name: "Pharmacist Demo", role: "Pharmacist", department: "Central Dispensary", email: "pharmacist@example.org", password: "demo", onDuty: true },
-  { name: "Admin Demo", role: "Admin", department: "Hospital Administration", email: "admin@example.org", password: "demo", onDuty: true },
-  { name: "Patient One", role: "Patient", department: "OPD Patient", email: "patient@example.org", password: "demo", patientId: "P-1001" }
-];
+"use strict";
+/* HMIS demo prototype — Group 3 (Hospital Management Information System).
+   Structure follows the Level-1 DFD stores/processes and the UML class diagram:
+   User → Patient / Doctor / Admin (+ Pharmacist), Appointment, Prescription, Test, Bill, Medicine.
+   All data is fictional and kept in localStorage (falls back to memory if unavailable). */
 
-const MEDICINES = [
-  { id: "M-01", name: "Paracetamol 650mg", price: 25.0, stock: 120 },
-  { id: "M-02", name: "Amoxicillin 500mg", price: 85.0, stock: 45 },
-  { id: "M-03", name: "Cetirizine 10mg", price: 32.5, stock: 80 },
-  { id: "M-04", name: "Pantoprazole 40mg", price: 60.0, stock: 0 },
-  { id: "M-05", name: "Azithromycin 500mg", price: 110.0, stock: 30 }
-];
+const STORE_KEY = "hmis.demo.v2";
+const LOW_STOCK = 20;
 
-const LAB_TESTS = ["Complete Blood Count (CBC)", "Lipid Profile", "Thyroid Function (TFT)", "Blood Sugar Fasting", "Chest X-Ray"];
+// ─── helpers ────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const show = (id) => $(id).classList.remove("hidden");
+const hide = (id) => $(id).classList.add("hidden");
+const hideErrors = (...ids) => ids.forEach(hide);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+const money = (n) => "₹" + Number(n).toFixed(2);
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const todayISO = () => isoDate(new Date());
+const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDate(d); };
+const compact = (iso) => iso.slice(0, 10).replace(/-/g, "");
+function fmtDate(v) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + "T00:00:00") : new Date(v);
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+function fmtDateTime(v) {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+const isValidEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const isValidPatientId = (p) => /^P-\d+$/.test(p);
 
-const PATIENTS = {
-  "P-1001": {
-    id: "P-1001",
-    name: "Patient One",
-    age: 22,
-    gender: "Not specified",
-    bloodGroup: "Not specified",
-    history: "Fictional demo record only. No real patient information.",
-    prescriptions: [
-      { rxNo: "RX-20260910-01", date: "10 Sep 2026", doctor: "Dr. Demo", meds: [{ name: "Paracetamol 650mg", dosage: "1-0-1 SOS", duration: "3 days" }, { name: "Cetirizine 10mg", dosage: "0-0-1 at night", duration: "5 days" }], tests: ["Complete Blood Count (CBC)"] },
-      { rxNo: "RX-20260814-09", date: "14 Aug 2026", doctor: "Dr. Demo", meds: [{ name: "Pantoprazole 40mg", dosage: "1-0-0 before breakfast", duration: "7 days" }], tests: [] }
+// ─── data store ─────────────────────────────────────────────────
+function seedDB() {
+  return {
+    version: 2,
+    users: [
+      { name: "Dr. Demo", role: "Doctor", department: "General Medicine", email: "doctor@example.org", password: "demo", onDuty: true },
+      { name: "Dr. Meera Iyer", role: "Doctor", department: "Cardiology", email: "doctor2@example.org", password: "demo", onDuty: false },
+      { name: "Pharmacist Demo", role: "Pharmacist", department: "Central Dispensary", email: "pharmacist@example.org", password: "demo" },
+      { name: "Admin Demo", role: "Admin", department: "Hospital Administration", email: "admin@example.org", password: "demo" },
+      { name: "Patient One", role: "Patient", department: "OPD Patient", email: "patient@example.org", password: "demo", patientId: "P-1001" },
+      { name: "Patient Two", role: "Patient", department: "OPD Patient", email: "patient2@example.org", password: "demo", patientId: "P-1002" }
     ],
-    lastBill: { billNo: "BL-20260910-114", amount: 142.50 },
+    departments: ["General Medicine", "Cardiology", "Central Dispensary", "Hospital Administration", "OPD Patient"],
+    medicines: [
+      { id: "M-01", name: "Paracetamol 650mg", price: 25.0, stock: 120 },
+      { id: "M-02", name: "Amoxicillin 500mg", price: 85.0, stock: 45 },
+      { id: "M-03", name: "Cetirizine 10mg", price: 32.5, stock: 80 },
+      { id: "M-04", name: "Pantoprazole 40mg", price: 60.0, stock: 0 },
+      { id: "M-05", name: "Azithromycin 500mg", price: 110.0, stock: 30 }
+    ],
+    labTests: ["Complete Blood Count (CBC)", "Lipid Profile", "Thyroid Function (TFT)", "Blood Sugar Fasting", "Chest X-Ray"],
+    patients: {
+      "P-1001": { id: "P-1001", name: "Patient One", age: 22, phone: "", gender: "Not specified", bloodGroup: "Not specified", history: "Fictional demo record only. No real patient information." },
+      "P-1002": { id: "P-1002", name: "Patient Two", age: 34, phone: "", gender: "Not specified", bloodGroup: "Not specified", history: "Fictional demo record only. No real patient information." }
+    },
+    prescriptions: [
+      { rxNo: "RX-20260910-001", patientId: "P-1001", date: "2026-09-10", doctor: "Dr. Demo", notes: "Seasonal allergy with mild fever.", followUp: "",
+        meds: [{ name: "Paracetamol 650mg", dosage: "1-0-1 SOS", duration: "3 days", dispensed: true }, { name: "Cetirizine 10mg", dosage: "0-0-1 at night", duration: "5 days", dispensed: true }],
+        tests: [{ name: "Complete Blood Count (CBC)", status: "Completed", result: "Within normal limits (demo)" }] },
+      { rxNo: "RX-20260814-009", patientId: "P-1001", date: "2026-08-14", doctor: "Dr. Demo", notes: "Acidity.", followUp: "",
+        meds: [{ name: "Pantoprazole 40mg", dosage: "1-0-0 before breakfast", duration: "7 days", dispensed: true }], tests: [] },
+      { rxNo: "RX-20260912-004", patientId: "P-1002", date: "2026-09-12", doctor: "Dr. Demo", notes: "Throat infection.", followUp: "",
+        meds: [{ name: "Azithromycin 500mg", dosage: "1-0-0 after lunch", duration: "3 days", dispensed: true }],
+        tests: [{ name: "Lipid Profile", status: "Pending", result: "" }] }
+    ],
     appointments: [
-      { date: "20 Sep 2026", doctor: "Dr. Demo", dept: "General Medicine", status: "Confirmed" }
-    ]
-  },
-  "P-1002": {
-    id: "P-1002",
-    name: "Patient Two",
-    age: 34,
-    gender: "Not specified",
-    bloodGroup: "Not specified",
-    history: "Fictional demo record only. No real patient information.",
-    prescriptions: [
-      { rxNo: "RX-20260912-04", date: "12 Sep 2026", doctor: "Dr. Demo", meds: [{ name: "Azithromycin 500mg", dosage: "1-0-0 after lunch", duration: "3 days" }], tests: ["Lipid Profile"] }
+      { id: "AP-1", patientId: "P-1001", date: addDays(7), doctor: "Dr. Demo", dept: "General Medicine", reason: "Routine check-up", status: "Confirmed" }
     ],
-    lastBill: { billNo: "BL-20260912-119", amount: 110.00 },
-    appointments: []
-  }
-};
+    bills: [
+      { billNo: "BL-20260910-114", patientId: "P-1001", rxNo: "RX-20260910-001", time: "2026-09-10T11:10:00", by: "Pharmacist Demo",
+        items: [{ name: "Paracetamol 650mg", price: 25 }, { name: "Cetirizine 10mg", price: 32.5 }], subtotal: 57.5, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 2.88, total: 60.38 },
+      { billNo: "BL-20260814-099", patientId: "P-1001", rxNo: "RX-20260814-009", time: "2026-08-14T10:00:00", by: "Pharmacist Demo",
+        items: [{ name: "Pantoprazole 40mg", price: 60 }], subtotal: 60, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 3, total: 63 },
+      { billNo: "BL-20260912-119", patientId: "P-1002", rxNo: "RX-20260912-004", time: "2026-09-12T12:00:00", by: "Pharmacist Demo",
+        items: [{ name: "Azithromycin 500mg", price: 110 }], subtotal: 110, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 5.5, total: 115.5 }
+    ],
+    restocks: [],
+    equipment: [
+      { id: "EQ-1", name: "ECG Machine", status: "Operational" },
+      { id: "EQ-2", name: "Ventilator (ICU-2)", status: "Under Maintenance" },
+      { id: "EQ-3", name: "X-Ray Unit", status: "Operational" }
+    ],
+    discountRules: [
+      { category: "General OPD", discount: 0 },
+      { category: "Senior Citizen (60+)", discount: 15 },
+      { category: "Hospital Staff / Student", discount: 20 }
+    ],
+    gstRate: 5,
+    counters: { rx: 4, bill: 119, patient: 1002, appt: 1, equip: 3, restock: 0 }
+  };
+}
 
-const DISCOUNT_RULES = [
-  { category: "Senior Citizen (60+)", discount: 15 },
-  { category: "Hospital Staff / Student", discount: 20 },
-  { category: "General OPD", discount: 0 },
-  { category: "GST / Medical Tax", discount: 5 }
-];
+let storageOK = true;
+function loadDB() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) { const d = JSON.parse(raw); if (d && d.version === 2) return d; }
+  } catch (e) { storageOK = false; }
+  return seedDB();
+}
+function saveDB() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); storageOK = true; }
+  catch (e) { storageOK = false; }
+  $("storage-warning").classList.toggle("hidden", storageOK);
+  return storageOK;
+}
+let DB = loadDB();
+const nextId = (kind) => ++DB.counters[kind];
 
-// State
+// ─── session state ──────────────────────────────────────────────
 let currentUser = null;
 let docLoadedPatient = null;
 let docDraftMeds = [];
 let docSelectedTests = new Set();
 let pharmLoadedPatient = null;
 
-// DOM Helpers
-const $ = (id) => document.getElementById(id);
-const show = (id) => $(id).classList.remove("hidden");
-const hide = (id) => $(id).classList.add("hidden");
+const doctors = () => DB.users.filter((u) => u.role === "Doctor");
+const billsFor = (pid) => DB.bills.filter((b) => b.patientId === pid).sort((a, b) => b.time.localeCompare(a.time));
+const rxFor = (pid) => DB.prescriptions.filter((r) => r.patientId === pid);
+const medByName = (n) => DB.medicines.find((m) => m.name === n);
+const badge = (text, cls = "") => `<span class="badge ${cls}">${esc(text)}</span>`;
+const stockBadge = (m) => m.stock <= 0 ? badge("Out of Stock", "low") : m.stock < LOW_STOCK ? badge(`Low (${m.stock})`, "warn") : badge(`In Stock (${m.stock})`, "ok");
+const testBadge = (t) => badge(t.status, t.status === "Completed" ? "ok" : "warn");
 
-// Validation helpers
-function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-function isValidPatientId(pid) {
-  return /^P-\d+$/.test(pid);
-}
-
-// Parses a duration string. Must be a number (of days).
-// Accepts: "5", "5 days", "5 day", "10days"
-// Rejects: "five days", "abc", "5 weeks", "", pure text
-function parseDuration(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed) return { valid: false, error: "Duration is required. Enter a number of days (e.g. 5)." };
-
-  // Extract the numeric part and the unit part
-  const match = trimmed.match(/^(\d+)\s*(days?)?$/i);
-  if (!match) {
-    // Check if they typed something with letters but no valid number
-    if (/[a-zA-Z]/.test(trimmed) && !/^\d/.test(trimmed)) {
-      return { valid: false, error: "Duration must be a number. Enter a value in days (e.g. 5 or 5 days)." };
-    }
-    // Check for other units like weeks, months
-    if (/\d+\s*(weeks?|months?|hours?|hrs?|mins?|minutes?)/i.test(trimmed)) {
-      return { valid: false, error: "Duration must be in days only (e.g. 5 or 5 days). Other units are not accepted." };
-    }
-    // Contains decimal or negative
-    if (/^-/.test(trimmed)) {
-      return { valid: false, error: "Duration cannot be negative. Enter a positive number of days." };
-    }
-    if (/\./.test(trimmed)) {
-      return { valid: false, error: "Duration must be a whole number of days (e.g. 5), not a decimal." };
-    }
-    return { valid: false, error: "Invalid duration. Enter a number of days (e.g. 5 or 5 days)." };
-  }
-
-  const num = parseInt(match[1], 10);
-  if (num <= 0) return { valid: false, error: "Duration must be at least 1 day." };
-  if (num > 365) return { valid: false, error: "Duration cannot exceed 365 days." };
-
-  return { valid: true, value: num + " days" };
-}
-
-// Validates dosage: must be a non-empty text string, should not be purely numeric
-function validateDosage(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed) return { valid: false, error: "Dosage is required. Enter dosage instructions (e.g. 1-0-1 after food)." };
-  // Pure number with no instructions is not a valid dosage
-  if (/^\d+(\.\d+)?$/.test(trimmed)) {
-    return { valid: false, error: "Dosage must include instructions, not just a number (e.g. 1-0-1 after food)." };
-  }
-  return { valid: true, value: trimmed };
-}
-
-// Hide a group of error element IDs
-function hideErrors(...ids) {
-  ids.forEach(id => hide(id));
-}
-
-// Initialize Login Demo Buttons
+// ─── login / session ────────────────────────────────────────────
 function initLogin() {
-  const container = $("demo-account-list");
-  container.innerHTML = STAFF_ACCOUNTS.map(acc => `
-    <button type="button" class="demo-btn" data-email="${acc.email}">
-      <strong>${acc.role}</strong>
-      <span>${acc.name}</span>
-    </button>
-  `).join("");
-
-  container.querySelectorAll(".demo-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      $("login-email").value = btn.dataset.email;
-      $("login-password").value = "demo";
-      hideErrors("login-error", "login-empty-error", "login-email-format-error");
-    });
-  });
-
-  $("login-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    hideErrors("login-error", "login-empty-error", "login-email-format-error");
-
-    const email = $("login-email").value.trim();
-    const pwd = $("login-password").value;
-
-    // Empty fields check
-    if (!email || !pwd) {
-      show("login-empty-error");
-      return;
-    }
-
-    // Email format check
-    if (!isValidEmail(email)) {
-      show("login-email-format-error");
-      return;
-    }
-
-    // Credential check
-    const user = STAFF_ACCOUNTS.find(u => u.email.toLowerCase() === email.toLowerCase() && u.password === pwd);
-    if (!user) {
-      show("login-error");
-      return;
-    }
-
-    loginAs(user);
-  });
-
-  $("logout-btn").addEventListener("click", () => {
-    currentUser = null;
-    ["doctor-view", "pharmacy-view", "admin-view", "patient-view", "topbar"].forEach(hide);
-    show("login-view");
-    // Reset login form
-    $("login-form").reset();
-    hideErrors("login-error", "login-empty-error", "login-email-format-error");
-  });
-
-  document.querySelectorAll(".quick-pid").forEach(link => {
-    link.addEventListener("click", (e) => {
-      e.preventDefault();
-      $(link.dataset.target).value = link.dataset.pid;
-    });
-  });
+  $("demo-account-list").innerHTML = DB.users.map((u) => `
+    <button type="button" class="demo-btn" data-action="fill-login" data-email="${esc(u.email)}">
+      <strong>${esc(u.role)}</strong><span>${esc(u.name)}</span>
+    </button>`).join("");
 }
 
 function loginAs(user) {
@@ -197,475 +139,665 @@ function loginAs(user) {
   show("topbar");
   $("active-role-badge").textContent = user.role;
   $("active-user-name").textContent = user.name;
-
   ["doctor-view", "pharmacy-view", "admin-view", "patient-view"].forEach(hide);
-  if (user.role === "Doctor") { show("doctor-view"); initDoctorConsole(); }
-  if (user.role === "Pharmacist") { show("pharmacy-view"); initPharmacyConsole(); }
-  if (user.role === "Admin") { show("admin-view"); initAdminConsole(); }
-  if (user.role === "Patient") { show("patient-view"); initPatientConsole(); }
+  const views = { Doctor: ["doctor-view", initDoctorConsole], Pharmacist: ["pharmacy-view", initPharmacyConsole], Admin: ["admin-view", initAdminConsole], Patient: ["patient-view", initPatientConsole] };
+  const [view, init] = views[user.role];
+  show(view);
+  init();
+  window.scrollTo(0, 0);
 }
 
-// ─── DOCTOR CONSOLE ─────────────────────────────────────────────
+function logout() {
+  currentUser = null;
+  docLoadedPatient = null; pharmLoadedPatient = null; docDraftMeds = []; docSelectedTests.clear();
+  ["doctor-view", "pharmacy-view", "admin-view", "patient-view", "topbar"].forEach(hide);
+  closeBillModal();
+  ["doc-patient-id", "pharm-patient-id", "doc-notes", "doc-followup", "doc-med-dosage", "doc-med-duration"].forEach((id) => { $(id).value = ""; });
+  show("login-view");
+  $("login-form").reset();
+  hideErrors("login-error", "login-empty-error", "login-email-format-error");
+}
+
+function onLoginSubmit(e) {
+  e.preventDefault();
+  hideErrors("login-error", "login-empty-error", "login-email-format-error");
+  const email = $("login-email").value.trim();
+  const pwd = $("login-password").value;
+  if (!email || !pwd) return show("login-empty-error");
+  if (!isValidEmail(email)) return show("login-email-format-error");
+  const user = DB.users.find((u) => u.email.toLowerCase() === email.toLowerCase() && u.password === pwd);
+  if (!user) return show("login-error");
+  loginAs(user);
+}
+
+// ─── DOCTOR ─────────────────────────────────────────────────────
 function initDoctorConsole() {
-  // Reset state for fresh session
-  docLoadedPatient = null;
-  docDraftMeds = [];
-  docSelectedTests.clear();
-
-  $("doc-med-select").innerHTML = MEDICINES.map(m => `<option value="${m.name}">${m.name} (${m.stock > 0 ? "In Stock" : "Out of Stock"})</option>`).join("");
-  $("doc-lab-options").innerHTML = LAB_TESTS.map(t => `<span class="chip" data-test="${t}">${t}</span>`).join("");
-
-  $("doc-lab-options").querySelectorAll(".chip").forEach(chip => {
-    chip.addEventListener("click", () => {
-      const t = chip.dataset.test;
-      if (docSelectedTests.has(t)) { docSelectedTests.delete(t); chip.classList.remove("active"); }
-      else { docSelectedTests.add(t); chip.classList.add("active"); }
-      $("doc-lab-count").textContent = docSelectedTests.size;
-    });
-  });
-
-  // Reset display
-  $("doc-patient-history").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
-  $("doc-med-tbody").innerHTML = "";
-  $("doc-med-count").textContent = "0";
-  $("doc-lab-count").textContent = "0";
-  $("doc-rx-no").textContent = "—";
-  $("doc-rx-patient").textContent = "—";
-  hideErrors("doc-lookup-error", "doc-pid-empty-error", "doc-pid-format-error", "doc-med-error", "doc-save-error");
-  hide("doc-save-success");
+  docLoadedPatient = null; docDraftMeds = []; docSelectedTests.clear();
+  $("doc-med-select").innerHTML = DB.medicines.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.stock > 0 ? "In Stock" : "Out of Stock"})</option>`).join("");
+  $("doc-lab-options").innerHTML = DB.labTests.map((t) => `<span class="chip" data-action="toggle-test" data-test="${esc(t)}">${esc(t)}</span>`).join("");
+  $("doc-followup").min = todayISO();
+  resetDocPatientPanels();
+  renderDocMeds();
+  $("doc-rx-no").textContent = "—"; $("doc-rx-patient").textContent = "—";
+  $("doc-rx-date").textContent = fmtDate(todayISO()); $("doc-rx-doctor").textContent = currentUser.name;
+  hideErrors("doc-lookup-error", "doc-pid-empty-error", "doc-pid-format-error", "doc-med-error", "doc-save-error", "doc-save-success");
+  renderDocAppointments();
 }
 
-$("doc-fetch-btn").addEventListener("click", () => {
-  hideErrors("doc-lookup-error", "doc-pid-empty-error", "doc-pid-format-error");
+function resetDocPatientPanels() {
+  $("doc-patient-history").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
+  $("doc-lab-status").innerHTML = `<span class="empty-state">Load a patient to see their lab tests.</span>`;
+  $("doc-lab-total").textContent = "0";
+}
 
+function renderDocAppointments() {
+  const mine = DB.appointments.filter((a) => a.doctor === currentUser.name && a.status !== "Cancelled" && a.status !== "Completed").sort((a, b) => a.date.localeCompare(b.date));
+  $("doc-appt-count").textContent = mine.length;
+  $("doc-appt-list").innerHTML = mine.length ? mine.map((a) => {
+    const p = DB.patients[a.patientId];
+    const actions = a.status === "Requested"
+      ? `<button type="button" class="btn btn-sm btn-secondary" data-action="appt-status" data-id="${esc(a.id)}" data-status="Confirmed">Confirm</button>`
+      : `<button type="button" class="btn btn-sm btn-secondary" data-action="appt-status" data-id="${esc(a.id)}" data-status="Completed">Mark done</button>`;
+    return `<div class="list-item row-between">
+      <div><strong>${esc(fmtDate(a.date))}</strong> · ${esc(p ? p.name : a.patientId)} (${esc(a.patientId)})<br><small class="muted">${esc(a.reason || "")}</small></div>
+      <div class="row-gap">${badge(a.status, a.status === "Confirmed" ? "ok" : "warn")}${actions}
+        <button type="button" class="btn btn-sm btn-outline" data-action="appt-status" data-id="${esc(a.id)}" data-status="Cancelled">Cancel</button>
+        <button type="button" class="btn btn-sm btn-outline" data-action="quick-pid" data-target="doc-patient-id" data-pid="${esc(a.patientId)}" data-fetch="doc">Open</button></div>
+    </div>`;
+  }).join("") : `<div class="empty-state">No pending appointments.</div>`;
+}
+
+function fetchDocPatient() {
+  hideErrors("doc-lookup-error", "doc-pid-empty-error", "doc-pid-format-error", "doc-save-error", "doc-save-success");
   const raw = $("doc-patient-id").value.trim();
-
-  // Empty check
-  if (!raw) {
-    show("doc-pid-empty-error");
-    docLoadedPatient = null;
-    $("doc-patient-history").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
-    return;
-  }
-
+  docLoadedPatient = null;
+  resetDocPatientPanels();
+  if (!raw) return show("doc-pid-empty-error");
   const pid = raw.toUpperCase();
-
-  // Format check
-  if (!isValidPatientId(pid)) {
-    show("doc-pid-format-error");
-    docLoadedPatient = null;
-    $("doc-patient-history").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
-    return;
-  }
-
-  // Lookup
-  const pat = PATIENTS[pid];
-  if (!pat) {
-    show("doc-lookup-error");
-    docLoadedPatient = null;
-    $("doc-patient-history").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
-    return;
-  }
-
+  if (!isValidPatientId(pid)) return show("doc-pid-format-error");
+  const pat = DB.patients[pid];
+  if (!pat) return show("doc-lookup-error");
   docLoadedPatient = pat;
+  $("doc-patient-id").value = pid;
   $("doc-rx-patient").textContent = `${pat.name} (${pat.id})`;
+  renderDocHistory();
+  renderDocLabs();
+}
+
+function renderDocHistory() {
+  const pat = docLoadedPatient;
+  const past = rxFor(pat.id).sort((a, b) => b.date.localeCompare(a.date));
   $("doc-patient-history").innerHTML = `
-    <p><strong>${pat.name}</strong> · ${pat.age} yrs, ${pat.gender} · Blood Group: <strong>${pat.bloodGroup}</strong></p>
-    <p style="margin-top:0.35rem;color:var(--muted)">${pat.history}</p>
-    <p style="margin-top:0.5rem;font-size:0.84rem"><strong>Past Prescriptions:</strong> ${pat.prescriptions.length} recorded</p>
-  `;
-  hide("doc-save-error");
-  hide("doc-save-success");
-});
+    <p><strong>${esc(pat.name)}</strong> · ${esc(pat.age)} yrs, ${esc(pat.gender)} · Blood Group: <strong>${esc(pat.bloodGroup)}</strong>${pat.phone ? ` · ${esc(pat.phone)}` : ""}</p>
+    <p class="muted" style="margin-top:0.35rem">${esc(pat.history)}</p>
+    <p style="margin-top:0.6rem;font-size:0.84rem"><strong>Past prescriptions:</strong> ${past.length} recorded</p>
+    ${past.map((r) => `<div class="list-item"><div class="row-between"><strong>${esc(r.rxNo)}</strong><span>${esc(fmtDate(r.date))}</span></div>
+      <small class="muted">By ${esc(r.doctor)}${r.notes ? ` · ${esc(r.notes)}` : ""}</small>
+      <p>Medicines: ${esc(r.meds.map((m) => m.name).join(", ") || "None")}</p>
+      ${r.followUp ? `<small class="muted">Follow-up: ${esc(fmtDate(r.followUp))}</small>` : ""}</div>`).join("")}`;
+}
 
-$("doc-add-med-btn").addEventListener("click", () => {
-  hide("doc-med-error");
-
-  const name = $("doc-med-select").value;
-
-  // Validate dosage (must be a text string with instructions)
-  const dosageResult = validateDosage($("doc-med-dosage").value);
-  if (!dosageResult.valid) {
-    $("doc-med-error").textContent = dosageResult.error;
-    show("doc-med-error");
-    return;
-  }
-
-  // Validate duration (must be a number, only in days)
-  const durationResult = parseDuration($("doc-med-duration").value);
-  if (!durationResult.valid) {
-    $("doc-med-error").textContent = durationResult.error;
-    show("doc-med-error");
-    return;
-  }
-
-  // Check for duplicate medicine in the current draft
-  if (docDraftMeds.some(m => m.name === name)) {
-    $("doc-med-error").textContent = `${name} is already added to this prescription.`;
-    show("doc-med-error");
-    return;
-  }
-
-  docDraftMeds.push({ name, dosage: dosageResult.value, duration: durationResult.value });
-  $("doc-med-dosage").value = "";
-  $("doc-med-duration").value = "";
-  renderDocMeds();
-});
+function renderDocLabs() {
+  const items = [];
+  rxFor(docLoadedPatient.id).forEach((r) => r.tests.forEach((t, i) => items.push({ r, t, i })));
+  $("doc-lab-total").textContent = items.length;
+  $("doc-lab-status").innerHTML = items.length ? items.map(({ r, t, i }) => `
+    <div class="list-item"><div class="row-between"><span><strong>${esc(t.name)}</strong> <small class="muted">${esc(r.rxNo)}</small></span>${testBadge(t)}</div>
+    ${t.status === "Completed"
+      ? `<small class="muted">Result: ${esc(t.result)}</small>`
+      : `<div class="inline-form" style="margin-top:0.4rem"><input type="text" placeholder="Enter result" data-result-input />
+         <button type="button" class="btn btn-sm btn-secondary" data-action="save-result" data-rx="${esc(r.rxNo)}" data-idx="${i}">Record result</button></div>`}
+    </div>`).join("") : `<div class="empty-state">No lab tests ordered for this patient.</div>`;
+}
 
 function renderDocMeds() {
   $("doc-med-count").textContent = docDraftMeds.length;
-  $("doc-med-tbody").innerHTML = docDraftMeds.map((m, idx) => `
-    <tr>
-      <td>${m.name}</td><td>${m.dosage}</td><td>${m.duration}</td>
-      <td><button type="button" class="btn btn-outline" onclick="removeDocMed(${idx})">Remove</button></td>
-    </tr>
-  `).join("");
+  $("doc-lab-count").textContent = docSelectedTests.size;
+  $("doc-med-tbody").innerHTML = docDraftMeds.map((m, i) => `
+    <tr><td>${esc(m.name)}</td><td>${esc(m.dosage)}</td><td>${esc(m.duration)}</td>
+    <td><button type="button" class="btn btn-sm btn-outline" data-action="remove-med" data-idx="${i}">Remove</button></td></tr>`).join("");
 }
-window.removeDocMed = (idx) => { docDraftMeds.splice(idx, 1); renderDocMeds(); };
 
-$("doc-save-rx-btn").addEventListener("click", () => {
+// Duration: whole number of days only ("5" or "5 days").
+function parseDuration(raw) {
+  const t = raw.trim();
+  if (!t) return { valid: false, error: "Duration is required. Enter a number of days (e.g. 5)." };
+  const m = t.match(/^(\d+)\s*(days?)?$/i);
+  if (!m) {
+    if (/^-/.test(t)) return { valid: false, error: "Duration cannot be negative. Enter a positive number of days." };
+    if (/^\d+\.\d+/.test(t)) return { valid: false, error: "Duration must be a whole number of days (e.g. 5), not a decimal." };
+    if (/\d+\s*(weeks?|months?|hours?|hrs?|mins?|minutes?)/i.test(t)) return { valid: false, error: "Duration must be in days only (e.g. 5 or 5 days)." };
+    return { valid: false, error: "Invalid duration. Enter a number of days (e.g. 5 or 5 days)." };
+  }
+  const n = parseInt(m[1], 10);
+  if (n < 1) return { valid: false, error: "Duration must be at least 1 day." };
+  if (n > 365) return { valid: false, error: "Duration cannot exceed 365 days." };
+  return { valid: true, value: `${n} day${n === 1 ? "" : "s"}` };
+}
+
+function validateDosage(raw) {
+  const t = raw.trim();
+  if (!t) return { valid: false, error: "Dosage is required. Enter dosage instructions (e.g. 1-0-1 after food)." };
+  if (/^\d+(\.\d+)?$/.test(t)) return { valid: false, error: "Dosage must include instructions, not just a number (e.g. 1-0-1 after food)." };
+  if (t.length > 120) return { valid: false, error: "Dosage instructions are too long (max 120 characters)." };
+  return { valid: true, value: t };
+}
+
+function addDocMed() {
   hide("doc-med-error");
+  const fail = (msg) => { $("doc-med-error").textContent = msg; show("doc-med-error"); };
+  const name = $("doc-med-select").value;
+  const dosage = validateDosage($("doc-med-dosage").value);
+  if (!dosage.valid) return fail(dosage.error);
+  const duration = parseDuration($("doc-med-duration").value);
+  if (!duration.valid) return fail(duration.error);
+  if (docDraftMeds.some((m) => m.name === name)) return fail(`${name} is already added to this prescription.`);
+  docDraftMeds.push({ name, dosage: dosage.value, duration: duration.value, dispensed: false });
+  $("doc-med-dosage").value = ""; $("doc-med-duration").value = "";
+  renderDocMeds();
+}
 
-  if (!docLoadedPatient) {
-    $("doc-save-error").textContent = "Load a patient first by entering a Patient ID above.";
-    show("doc-save-error");
-    hide("doc-save-success");
-    return;
+function saveDocPrescription() {
+  hideErrors("doc-med-error", "doc-save-error", "doc-save-success");
+  const fail = (msg) => { $("doc-save-error").textContent = msg; show("doc-save-error"); };
+  if (!docLoadedPatient) return fail("Load a patient first by entering a Patient ID above.");
+  const notes = $("doc-notes").value.trim();
+  const followUp = $("doc-followup").value;
+  if (!notes) return fail("Enter the case summary before saving.");
+  if (docDraftMeds.length === 0 && docSelectedTests.size === 0) return fail("Add at least one medicine or order a lab test before saving.");
+  if (followUp && followUp < todayISO()) return fail("Follow-up date cannot be in the past.");
+
+  const rxNo = `RX-${compact(todayISO())}-${pad(nextId("rx"), 3)}`;
+  const rx = { rxNo, patientId: docLoadedPatient.id, date: todayISO(), doctor: currentUser.name, notes, followUp,
+    meds: docDraftMeds.map((m) => ({ ...m })), tests: [...docSelectedTests].map((name) => ({ name, status: "Pending", result: "" })) };
+  DB.prescriptions.unshift(rx);
+  if (followUp) {
+    DB.appointments.push({ id: `AP-${nextId("appt")}`, patientId: docLoadedPatient.id, date: followUp, doctor: currentUser.name,
+      dept: currentUser.department, reason: `Follow-up (${rxNo})`, status: "Confirmed" });
   }
-
-  if (docDraftMeds.length === 0 && docSelectedTests.size === 0) {
-    $("doc-save-error").textContent = "Add at least one medicine or select a lab test before saving.";
-    show("doc-save-error");
-    hide("doc-save-success");
-    return;
-  }
-
-  hide("doc-save-error");
-  const rxNo = "RX-20260916-" + Math.floor(100 + Math.random() * 900);
-  docLoadedPatient.prescriptions.unshift({
-    rxNo,
-    date: "16 Sep 2026",
-    doctor: currentUser.name,
-    meds: [...docDraftMeds],
-    tests: [...docSelectedTests]
-  });
+  saveDB();
   $("doc-rx-no").textContent = rxNo;
   show("doc-save-success");
-  docDraftMeds = [];
-  docSelectedTests.clear();
-  renderDocMeds();
-  $("doc-lab-count").textContent = "0";
-  $("doc-lab-options").querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
-});
+  docDraftMeds = []; docSelectedTests.clear();
+  $("doc-notes").value = ""; $("doc-followup").value = "";
+  $("doc-lab-options").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+  renderDocMeds(); renderDocHistory(); renderDocLabs(); renderDocAppointments();
+}
 
-// ─── PHARMACY CONSOLE ───────────────────────────────────────────
+// ─── PHARMACY ───────────────────────────────────────────────────
 function initPharmacyConsole() {
   pharmLoadedPatient = null;
+  resetPharmPanels();
+  $("pharm-discount-cat").innerHTML = DB.discountRules.map((r, i) => `<option value="${i}">${esc(r.category)} — ${r.discount}%</option>`).join("");
+  $("pharm-discount-cat").value = "0";
+  $("pharm-bill-by").textContent = currentUser.name;
+  hideErrors("pharm-lookup-error", "pharm-pid-empty-error", "pharm-pid-format-error", "pharm-bill-error", "pharm-bill-success", "pharm-restock-error", "pharm-restock-success");
+  renderPharmStock();
+  recalcPharmacyBill();
+}
+
+function resetPharmPanels() {
   $("pharm-patient-details").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
   $("pharm-med-list").innerHTML = `<span class="empty-state">Medicine list will appear once a patient is loaded.</span>`;
   $("pharm-test-list").innerHTML = `<span class="empty-state">Lab tests will appear once a patient is loaded.</span>`;
+  $("pharm-bill-history").innerHTML = `<span class="empty-state">Load a patient to see past bills. Duplicate copies can be issued from here.</span>`;
+  $("pharm-rx-select").innerHTML = "";
+  hide("pharm-rx-picker-wrap");
   $("pharm-test-count").textContent = "0 tests";
-  $("pharm-item-count").textContent = "0";
-  $("pharm-subtotal").textContent = "₹0.00";
-  $("pharm-total").textContent = "₹0.00";
-  $("pharm-discount").value = "0";
-  $("pharm-bill-no").textContent = "—";
-  $("pharm-bill-time").textContent = "—";
-  $("pharm-bill-patient").textContent = "—";
-  $("pharm-bill-pid").textContent = "—";
-  $("pharm-bill-paid").textContent = "₹0.00";
-  hideErrors("pharm-lookup-error", "pharm-pid-empty-error", "pharm-pid-format-error", "pharm-bill-error", "pharm-discount-error");
-  hide("pharm-bill-success");
+  $("pharm-bill-hist-count").textContent = "0";
+  ["pharm-bill-no", "pharm-bill-time", "pharm-bill-patient", "pharm-bill-pid"].forEach((id) => { $(id).textContent = "—"; });
+  $("pharm-bill-paid").textContent = money(0);
 }
 
-$("pharm-fetch-btn").addEventListener("click", () => {
-  hideErrors("pharm-lookup-error", "pharm-pid-empty-error", "pharm-pid-format-error");
+function renderPharmStock() {
+  $("pharm-stock-tbody").innerHTML = DB.medicines.map((m) => `<tr><td>${esc(m.name)}</td><td>${stockBadge(m)}</td></tr>`).join("");
+  $("pharm-restock-med").innerHTML = DB.medicines.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+}
 
+function fetchPharmPatient() {
+  hideErrors("pharm-lookup-error", "pharm-pid-empty-error", "pharm-pid-format-error", "pharm-bill-error", "pharm-bill-success");
   const raw = $("pharm-patient-id").value.trim();
-
-  // Empty check
-  if (!raw) {
-    show("pharm-pid-empty-error");
-    pharmLoadedPatient = null;
-    $("pharm-patient-details").innerHTML = `<span class="empty-state">No patient loaded yet — fetch a patient ID above.</span>`;
-    $("pharm-med-list").innerHTML = `<span class="empty-state">Medicine list will appear once a patient is loaded.</span>`;
-    $("pharm-test-list").innerHTML = `<span class="empty-state">Lab tests will appear once a patient is loaded.</span>`;
-    $("pharm-test-count").textContent = "0 tests";
-    return;
-  }
-
+  pharmLoadedPatient = null;
+  resetPharmPanels();
+  recalcPharmacyBill();
+  if (!raw) return show("pharm-pid-empty-error");
   const pid = raw.toUpperCase();
-
-  // Format check
-  if (!isValidPatientId(pid)) {
-    show("pharm-pid-format-error");
-    pharmLoadedPatient = null;
-    return;
-  }
-
-  // Lookup
-  const pat = PATIENTS[pid];
-  if (!pat) {
-    show("pharm-lookup-error");
-    pharmLoadedPatient = null;
-    return;
-  }
-
-  hide("pharm-bill-error");
-  hide("pharm-bill-success");
-  hide("pharm-discount-error");
+  if (!isValidPatientId(pid)) return show("pharm-pid-format-error");
+  const pat = DB.patients[pid];
+  if (!pat) return show("pharm-lookup-error");
   pharmLoadedPatient = pat;
-  $("pharm-patient-details").innerHTML = `<strong>${pat.name}</strong> (${pat.id}) · ${pat.age} yrs, ${pat.gender}`;
+  $("pharm-patient-id").value = pid;
+  $("pharm-patient-details").innerHTML = `<strong>${esc(pat.name)}</strong> (${esc(pat.id)}) · ${esc(pat.age)} yrs, ${esc(pat.gender)}`;
   $("pharm-bill-patient").textContent = pat.name;
   $("pharm-bill-pid").textContent = pat.id;
+  renderPharmRxPicker();
+  renderPharmBillHistory();
+}
 
-  const latestRx = pat.prescriptions[0];
-
-  // ── Prescribed medicines ──
-  if (!latestRx || latestRx.meds.length === 0) {
-    $("pharm-med-list").innerHTML = `<span class="empty-state">No prescribed medicines found for the latest prescription.</span>`;
-  } else {
-    $("pharm-med-list").innerHTML = latestRx.meds.map((m) => {
-      const catalog = MEDICINES.find(item => item.name === m.name) || { price: 50, stock: 10 };
-      const inStock = catalog.stock > 0;
-      return `
-        <div class="list-item" style="display:flex;justify-content:space-between;align-items:center">
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer">
-            <input type="checkbox" class="pharm-med-chk" data-price="${catalog.price}" ${inStock ? "checked" : "disabled"} style="width:auto" />
-            <span><strong>${m.name}</strong> (${m.dosage}, ${m.duration})</span>
-          </label>
-          <span>₹${catalog.price.toFixed(2)} · <span class="badge ${inStock ? "ok" : "low"}">${inStock ? "Available" : "Out of Stock"}</span></span>
-        </div>
-      `;
-    }).join("");
-
-    document.querySelectorAll(".pharm-med-chk").forEach(chk => chk.addEventListener("change", recalcPharmacyBill));
+function renderPharmRxPicker(selectedRx) {
+  const all = rxFor(pharmLoadedPatient.id).sort((a, b) => b.date.localeCompare(a.date) || b.rxNo.localeCompare(a.rxNo));
+  const pending = all.filter((r) => r.meds.some((m) => !m.dispensed));
+  const forTests = all[0];
+  if (pending.length === 0) {
+    hide("pharm-rx-picker-wrap");
+    $("pharm-med-list").innerHTML = `<span class="empty-state">${all.length ? "All prescribed medicines have already been dispensed." : "No prescriptions found for this patient."}</span>`;
     recalcPharmacyBill();
-  }
-
-  // ── Prescribed lab tests (pharmacist can now see these) ──
-  if (!latestRx || !latestRx.tests || latestRx.tests.length === 0) {
-    $("pharm-test-list").innerHTML = `<span class="empty-state">No lab tests prescribed in the latest prescription.</span>`;
-    $("pharm-test-count").textContent = "0 tests";
   } else {
-    $("pharm-test-count").textContent = latestRx.tests.length + " test" + (latestRx.tests.length > 1 ? "s" : "");
-    $("pharm-test-list").innerHTML = latestRx.tests.map(t => `
-      <div class="list-item" style="display:flex;justify-content:space-between;align-items:center">
-        <span><strong>${t}</strong></span>
-        <span class="badge">Prescribed</span>
-      </div>
-    `).join("");
+    show("pharm-rx-picker-wrap");
+    $("pharm-rx-select").innerHTML = pending.map((r) => `<option value="${esc(r.rxNo)}">${esc(r.rxNo)} — ${esc(fmtDate(r.date))}</option>`).join("");
+    if (selectedRx && pending.some((r) => r.rxNo === selectedRx)) $("pharm-rx-select").value = selectedRx;
+    renderPharmMeds();
   }
-});
+  const tests = forTests ? forTests.tests : [];
+  $("pharm-test-count").textContent = `${tests.length} test${tests.length === 1 ? "" : "s"}`;
+  $("pharm-test-list").innerHTML = tests.length ? tests.map((t) => `<div class="list-item row-between"><strong>${esc(t.name)}</strong>${testBadge(t)}</div>`).join("")
+    : `<span class="empty-state">No lab tests prescribed in the latest prescription.</span>`;
+}
 
-$("pharm-discount").addEventListener("input", () => {
-  const val = $("pharm-discount").value.trim();
-  if (val !== "" && (isNaN(val) || parseFloat(val) < 0 || parseFloat(val) > 100)) {
-    show("pharm-discount-error");
-  } else {
-    hide("pharm-discount-error");
-  }
+function currentPharmRx() {
+  return pharmLoadedPatient ? DB.prescriptions.find((r) => r.rxNo === $("pharm-rx-select").value) : null;
+}
+
+function renderPharmMeds() {
+  const rx = currentPharmRx();
+  if (!rx) return;
+  const rows = rx.meds.map((m, i) => ({ m, i })).filter(({ m }) => !m.dispensed);
+  $("pharm-med-list").innerHTML = rows.map(({ m, i }) => {
+    const cat = medByName(m.name);
+    const inStock = !!cat && cat.stock > 0;
+    return `<div class="list-item row-between">
+      <label class="check-label"><input type="checkbox" class="pharm-med-chk" data-idx="${i}" data-price="${cat ? cat.price : 0}" ${inStock ? "checked" : "disabled"} />
+        <span><strong>${esc(m.name)}</strong> (${esc(m.dosage)}, ${esc(m.duration)})</span></label>
+      <span>${money(cat ? cat.price : 0)} · ${inStock ? badge("Available", "ok") : badge("Out of Stock", "low")}</span></div>`;
+  }).join("");
   recalcPharmacyBill();
-});
+}
+
+function billAmounts() {
+  const checked = [...document.querySelectorAll(".pharm-med-chk:checked")];
+  const subtotal = round2(checked.reduce((s, el) => s + parseFloat(el.dataset.price), 0));
+  const rule = DB.discountRules[parseInt($("pharm-discount-cat").value, 10)] || { category: "None", discount: 0 };
+  const discountAmt = round2(subtotal * rule.discount / 100);
+  const gstAmt = round2((subtotal - discountAmt) * DB.gstRate / 100);
+  return { checked, subtotal, rule, discountAmt, gstAmt, total: round2(subtotal - discountAmt + gstAmt) };
+}
 
 function recalcPharmacyBill() {
-  const checked = [...document.querySelectorAll(".pharm-med-chk:checked")];
-  const subtotal = checked.reduce((sum, el) => sum + parseFloat(el.dataset.price), 0);
-  const rawDisc = parseFloat($("pharm-discount").value);
-  const discPct = (isNaN(rawDisc) || rawDisc < 0) ? 0 : Math.min(100, rawDisc);
-  const total = subtotal * (1 - discPct / 100);
-  $("pharm-item-count").textContent = checked.length;
-  $("pharm-subtotal").textContent = `₹${subtotal.toFixed(2)}`;
-  $("pharm-total").textContent = `₹${total.toFixed(2)}`;
+  const b = billAmounts();
+  $("pharm-item-count").textContent = b.checked.length;
+  $("pharm-subtotal").textContent = money(b.subtotal);
+  $("pharm-discount-label").textContent = `Discount (${b.rule.discount}%)`;
+  $("pharm-discount-amt").textContent = "−" + money(b.discountAmt);
+  $("pharm-gst-label").textContent = `GST (${DB.gstRate}%)`;
+  $("pharm-gst-amt").textContent = money(b.gstAmt);
+  $("pharm-total").textContent = money(b.total);
 }
 
-$("pharm-gen-bill-btn").addEventListener("click", () => {
-  hide("pharm-discount-error");
-
-  // Discount validation
-  const rawDisc = $("pharm-discount").value.trim();
-  if (rawDisc !== "" && (isNaN(rawDisc) || parseFloat(rawDisc) < 0 || parseFloat(rawDisc) > 100)) {
-    show("pharm-discount-error");
-    hide("pharm-bill-success");
-    return;
+function generateBill() {
+  hideErrors("pharm-bill-error", "pharm-bill-success");
+  const rx = currentPharmRx();
+  const b = billAmounts();
+  if (!pharmLoadedPatient || !rx || b.checked.length === 0) return show("pharm-bill-error");
+  const items = [];
+  for (const el of b.checked) {
+    const med = rx.meds[parseInt(el.dataset.idx, 10)];
+    const cat = medByName(med.name);
+    if (!cat || cat.stock <= 0) { $("pharm-bill-error").textContent = `${med.name} is out of stock.`; return show("pharm-bill-error"); }
+    items.push({ med, cat });
   }
-
-  const checked = [...document.querySelectorAll(".pharm-med-chk:checked")];
-  if (!pharmLoadedPatient || checked.length === 0) {
-    show("pharm-bill-error");
-    hide("pharm-bill-success");
-    return;
-  }
-  hide("pharm-bill-error");
-  const billNo = "BL-20260916-" + Math.floor(100 + Math.random() * 900);
-  const totalText = $("pharm-total").textContent;
-  $("pharm-bill-no").textContent = billNo;
-  $("pharm-bill-time").textContent = "16 Sep 2026, 04:30 PM";
-  $("pharm-bill-paid").textContent = totalText;
-  pharmLoadedPatient.lastBill = { billNo, amount: parseFloat(totalText.replace("₹", "")) };
+  items.forEach(({ med, cat }) => { cat.stock -= 1; med.dispensed = true; });
+  const bill = { billNo: `BL-${compact(todayISO())}-${pad(nextId("bill"), 3)}`, patientId: pharmLoadedPatient.id, rxNo: rx.rxNo, time: new Date().toISOString(), by: currentUser.name,
+    items: items.map(({ cat }) => ({ name: cat.name, price: cat.price })), subtotal: b.subtotal, discountLabel: b.rule.category, discountPct: b.rule.discount,
+    discountAmt: b.discountAmt, gstPct: DB.gstRate, gstAmt: b.gstAmt, total: b.total };
+  DB.bills.push(bill);
+  saveDB();
+  $("pharm-bill-error").textContent = "Select at least one available medicine before generating the bill.";
+  $("pharm-bill-no").textContent = bill.billNo;
+  $("pharm-bill-time").textContent = fmtDateTime(bill.time);
+  $("pharm-bill-paid").textContent = money(bill.total);
   show("pharm-bill-success");
-});
+  renderPharmStock();
+  renderPharmRxPicker(rx.rxNo);
+  renderPharmBillHistory();
+  openBillModal(bill, false);
+}
 
-// ─── ADMIN CONSOLE ──────────────────────────────────────────────
+function renderPharmBillHistory() {
+  const bills = billsFor(pharmLoadedPatient.id);
+  $("pharm-bill-hist-count").textContent = bills.length;
+  $("pharm-bill-history").innerHTML = bills.length ? bills.map((b) => `
+    <div class="list-item row-between"><div><strong>${esc(b.billNo)}</strong> · ${esc(fmtDateTime(b.time))}<br><small class="muted">${esc(b.rxNo)} · ${money(b.total)}</small></div>
+    <button type="button" class="btn btn-sm btn-outline" data-action="view-bill" data-bill="${esc(b.billNo)}">Duplicate copy</button></div>`).join("")
+    : `<span class="empty-state">No bills issued for this patient yet.</span>`;
+}
+
+function restock() {
+  hideErrors("pharm-restock-error", "pharm-restock-success");
+  const id = $("pharm-restock-med").value;
+  const raw = $("pharm-restock-qty").value.trim();
+  const qty = Number(raw);
+  const med = DB.medicines.find((m) => m.id === id);
+  if (!med) { $("pharm-restock-error").textContent = "Select a medicine."; return show("pharm-restock-error"); }
+  if (!/^\d+$/.test(raw) || qty < 1 || qty > 10000) { $("pharm-restock-error").textContent = "Quantity must be a whole number between 1 and 10000."; return show("pharm-restock-error"); }
+  med.stock += qty;
+  DB.restocks.unshift({ id: nextId("restock"), medicine: med.name, qty, by: currentUser.name, time: new Date().toISOString() });
+  saveDB();
+  $("pharm-restock-qty").value = "";
+  $("pharm-restock-success").textContent = `${med.name} restocked: +${qty} (now ${med.stock}).`;
+  show("pharm-restock-success");
+  renderPharmStock();
+  if (pharmLoadedPatient) renderPharmRxPicker($("pharm-rx-select").value);
+}
+
+// ─── BILL MODAL ─────────────────────────────────────────────────
+function openBillModal(bill, duplicate) {
+  const pat = DB.patients[bill.patientId];
+  $("bill-print-content").innerHTML = `
+    <h2>HMIS — Pharmacy Bill ${duplicate ? `<span class="dup-tag">DUPLICATE COPY</span>` : ""}</h2>
+    <p><strong>Bill No:</strong> ${esc(bill.billNo)} &nbsp; <strong>Date:</strong> ${esc(fmtDateTime(bill.time))}</p>
+    <p><strong>Patient:</strong> ${esc(pat ? pat.name : bill.patientId)} (${esc(bill.patientId)}) &nbsp; <strong>Prescription:</strong> ${esc(bill.rxNo)}</p>
+    <table class="data-table"><thead><tr><th>Item</th><th style="text-align:right">Price</th></tr></thead><tbody>
+      ${bill.items.map((i) => `<tr><td>${esc(i.name)}</td><td style="text-align:right">${money(i.price)}</td></tr>`).join("")}
+    </tbody></table>
+    <div class="stat-row"><span>Subtotal</span><strong>${money(bill.subtotal)}</strong></div>
+    <div class="stat-row"><span>Discount — ${esc(bill.discountLabel)} (${bill.discountPct}%)</span><strong>−${money(bill.discountAmt)}</strong></div>
+    <div class="stat-row"><span>GST (${bill.gstPct}%)</span><strong>${money(bill.gstAmt)}</strong></div>
+    <div class="stat-row total"><span>Total paid</span><strong>${money(bill.total)}</strong></div>
+    <p class="hint">Billed by ${esc(bill.by)}. Fictional demo bill.</p>`;
+  show("bill-modal-overlay");
+}
+function closeBillModal() { hide("bill-modal-overlay"); }
+
+// ─── ADMIN ──────────────────────────────────────────────────────
 function initAdminConsole() {
-  renderAdminTables();
-  hideErrors("admin-user-error", "admin-email-error", "admin-dup-error");
+  $("admin-user-form").reset();
+  toggleAdminPatientFields();
+  hideErrors("admin-user-error", "admin-user-success", "admin-dept-error", "admin-rules-error", "admin-rules-success", "admin-equip-error");
+  renderAdmin();
 }
 
-function renderAdminTables() {
-  $("admin-user-count").textContent = `${STAFF_ACCOUNTS.length} users`;
-  $("admin-staff-tbody").innerHTML = STAFF_ACCOUNTS.map(u => `
-    <tr><td>${u.name}</td><td>${u.role}</td><td>${u.department}</td><td>${u.email}</td></tr>
-  `).join("");
+function renderAdmin() {
+  const staff = DB.users.filter((u) => u.role !== "Patient");
+  const monthPrefix = todayISO().slice(0, 7);
+  const monthRev = DB.bills.filter((b) => b.time.slice(0, 7) === monthPrefix).reduce((s, b) => s + b.total, 0);
+  $("admin-stat-staff").textContent = staff.length;
+  $("admin-stat-on-duty").textContent = doctors().filter((d) => d.onDuty).length;
+  $("admin-stat-patients").textContent = Object.keys(DB.patients).length;
+  $("admin-stat-revenue").textContent = money(monthRev);
+  $("admin-stat-revenue-all").textContent = money(DB.bills.reduce((s, b) => s + b.total, 0));
+  renderAdminUsers();
 
-  const doctors = STAFF_ACCOUNTS.filter(u => u.role === "Doctor");
-  $("admin-roster-list").innerHTML = doctors.map(d => `
-    <div class="list-item" style="display:flex;justify-content:space-between;align-items:center">
-      <div><strong>${d.name}</strong><br><small style="color:var(--muted)">${d.department}</small></div>
-      <span class="badge ${d.onDuty ? "ok" : "low"}">${d.onDuty ? "On Duty" : "Off Duty"}</span>
-    </div>
-  `).join("");
+  $("admin-roster-list").innerHTML = doctors().map((d) => `
+    <div class="list-item row-between"><div><strong>${esc(d.name)}</strong><br><small class="muted">${esc(d.department)}</small></div>
+    <button type="button" class="badge badge-btn ${d.onDuty ? "ok" : "low"}" data-action="toggle-duty" data-email="${esc(d.email)}" title="Toggle duty status">${d.onDuty ? "On Duty" : "Off Duty"}</button></div>`).join("")
+    || `<div class="empty-state">No doctors registered.</div>`;
 
-  $("admin-discount-tbody").innerHTML = DISCOUNT_RULES.map(r => `
-    <tr><td>${r.category}</td><td>${r.discount}%</td></tr>
-  `).join("");
+  $("dept-datalist").innerHTML = DB.departments.map((d) => `<option value="${esc(d)}"></option>`).join("");
+  $("admin-dept-count").textContent = DB.departments.length;
+  $("admin-dept-list").innerHTML = DB.departments.map((d) => `<span class="chip static">${esc(d)}</span>`).join("");
+
+  $("admin-rules-form").innerHTML = DB.discountRules.map((r, i) => `
+    <div class="stat-row"><label for="rule-${i}">${esc(r.category)} (%)</label><input type="number" id="rule-${i}" class="num-input" min="0" max="100" step="0.5" value="${r.discount}" /></div>`).join("")
+    + `<div class="stat-row"><label for="rule-gst">GST / Medical tax (%)</label><input type="number" id="rule-gst" class="num-input" min="0" max="100" step="0.5" value="${DB.gstRate}" /></div>`;
+
+  $("admin-equip-count").textContent = `${DB.equipment.length} item${DB.equipment.length === 1 ? "" : "s"}`;
+  $("admin-equip-list").innerHTML = DB.equipment.map((e) => `
+    <div class="list-item row-between"><strong>${esc(e.name)}</strong>
+    <select class="mini-select" data-equip="${esc(e.id)}" aria-label="Status of ${esc(e.name)}">
+      ${["Operational", "Under Maintenance", "Out of Service"].map((s) => `<option ${s === e.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>`).join("");
+
+  $("admin-restock-count").textContent = DB.restocks.length;
+  $("admin-restock-list").innerHTML = DB.restocks.length ? DB.restocks.slice(0, 15).map((r) => `
+    <div class="list-item row-between"><span><strong>${esc(r.medicine)}</strong> +${r.qty}</span><small class="muted">${esc(r.by)} · ${esc(fmtDateTime(r.time))}</small></div>`).join("")
+    : `<div class="empty-state">No restocking recorded yet. Current stock: ${DB.medicines.map((m) => `${esc(m.name)} (${m.stock})`).join(", ")}.</div>`;
 }
 
-$("admin-user-form").addEventListener("submit", (e) => {
+function renderAdminUsers() {
+  const q = $("admin-staff-search").value.trim().toLowerCase();
+  const rows = DB.users.filter((u) => !q || [u.name, u.role, u.department, u.email].some((f) => f.toLowerCase().includes(q)));
+  $("admin-user-count").textContent = `${DB.users.length} users`;
+  $("admin-staff-tbody").innerHTML = rows.map((u) => `
+    <tr><td>${esc(u.name)}${u.patientId ? ` <small class="muted">(${esc(u.patientId)})</small>` : ""}</td><td>${esc(u.role)}</td><td>${esc(u.department)}</td><td>${esc(u.email)}</td>
+    <td>${u.email === currentUser.email ? `<small class="muted">You</small>` : `<button type="button" class="btn btn-sm btn-outline" data-action="delete-user" data-email="${esc(u.email)}">Delete</button>`}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="empty-state">No matching users.</td></tr>`;
+}
+
+function toggleAdminPatientFields() {
+  const isPatient = $("admin-role").value === "Patient";
+  $("admin-dept-group").classList.toggle("hidden", isPatient);
+  $("admin-age-group").classList.toggle("hidden", !isPatient);
+  $("admin-phone-group").classList.toggle("hidden", !isPatient);
+}
+
+function onCreateUser(e) {
   e.preventDefault();
-  hideErrors("admin-user-error", "admin-email-error", "admin-dup-error");
-
+  hideErrors("admin-user-error", "admin-user-success");
+  const fail = (msg) => { $("admin-user-error").textContent = msg; show("admin-user-error"); };
   const name = $("admin-name").value.trim();
   const role = $("admin-role").value;
-  const department = $("admin-dept").value.trim();
   const email = $("admin-email").value.trim();
-
-  // Empty fields
-  if (!name || !role || !department || !email) {
-    show("admin-user-error");
-    return;
+  const password = $("admin-password").value;
+  const isPatient = role === "Patient";
+  const department = isPatient ? "OPD Patient" : $("admin-dept").value.trim();
+  if (!name || !role || !email || !password || !department) return fail("Fill in all required fields before creating a user.");
+  if (!isValidEmail(email)) return fail("Please enter a valid email address (e.g. name@example.org).");
+  if (DB.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) return fail("A user with this email already exists.");
+  if (password.length < 4) return fail("Password must be at least 4 characters.");
+  const user = { name, role, department, email, password };
+  let msg = `${role} account created for ${name}.`;
+  if (isPatient) {
+    const ageRaw = $("admin-age").value.trim();
+    const phone = $("admin-phone").value.trim();
+    if (!/^\d+$/.test(ageRaw) || +ageRaw > 120) return fail("Enter a valid age (0–120) for the patient.");
+    if (phone && !/^\d{10}$/.test(phone)) return fail("Phone number must be 10 digits.");
+    const id = `P-${nextId("patient")}`;
+    DB.patients[id] = { id, name, age: +ageRaw, phone, gender: "Not specified", bloodGroup: "Not specified", history: "New patient — no history recorded yet." };
+    user.patientId = id;
+    msg += ` Unique patient ID: ${id}.`;
+  } else if (!DB.departments.includes(department)) {
+    DB.departments.push(department);
   }
-
-  // Email format
-  if (!isValidEmail(email)) {
-    show("admin-email-error");
-    return;
-  }
-
-  // Duplicate email
-  if (STAFF_ACCOUNTS.some(u => u.email.toLowerCase() === email.toLowerCase())) {
-    show("admin-dup-error");
-    return;
-  }
-
-  STAFF_ACCOUNTS.push({ name, role, department, email, password: "demo", onDuty: true });
+  if (role === "Doctor") user.onDuty = false;
+  DB.users.push(user);
+  saveDB();
   $("admin-user-form").reset();
-  renderAdminTables();
-});
-
-// ─── PATIENT CONSOLE ────────────────────────────────────────────
-function renderPatientAppointments(patient) {
-  const list = $("pat-appt-list");
-  $("pat-appt-count").textContent = patient.appointments.length;
-  list.replaceChildren();
-
-  if (patient.appointments.length === 0) {
-    const emptyState = document.createElement("p");
-    emptyState.className = "empty-state";
-    emptyState.textContent = "No upcoming appointments.";
-    list.appendChild(emptyState);
-    return;
-  }
-
-  patient.appointments.forEach(appointment => {
-    const item = document.createElement("div");
-    item.className = "list-item";
-
-    const row = document.createElement("div");
-    row.style.display = "flex";
-    row.style.justifyContent = "space-between";
-
-    const date = document.createElement("strong");
-    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(appointment.date)
-      ? new Date(`${appointment.date}T00:00:00`)
-      : new Date(appointment.date);
-    date.textContent = Number.isNaN(parsedDate.getTime())
-      ? appointment.date
-      : parsedDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
-    const status = document.createElement("span");
-    status.className = `badge${appointment.status === "Confirmed" ? " ok" : ""}`;
-    status.textContent = appointment.status;
-    row.append(date, status);
-    item.appendChild(row);
-
-    const detailsText = appointment.doctor
-      ? `${appointment.doctor} · ${appointment.dept}`
-      : appointment.reason ? `Reason: ${appointment.reason}` : "";
-    if (detailsText) {
-      const details = document.createElement("small");
-      details.style.color = "var(--muted)";
-      details.textContent = detailsText;
-      item.appendChild(details);
-    }
-
-    list.appendChild(item);
-  });
+  toggleAdminPatientFields();
+  $("admin-user-success").textContent = msg;
+  show("admin-user-success");
+  renderAdmin();
+  initLogin();
 }
 
+function deleteUser(email) {
+  const u = DB.users.find((x) => x.email === email);
+  if (!u || u.email === currentUser.email) return;
+  if (u.role === "Admin" && DB.users.filter((x) => x.role === "Admin").length <= 1) { window.alert("At least one Admin account must remain."); return; }
+  if (!window.confirm(`Delete ${u.name} (${u.role})? ${u.patientId ? "The patient's medical records are kept." : ""}`)) return;
+  DB.users = DB.users.filter((x) => x.email !== email);
+  saveDB(); renderAdmin(); initLogin();
+}
+
+function saveRules() {
+  hideErrors("admin-rules-error", "admin-rules-success");
+  const read = (id) => { const v = $(id).value.trim(); const n = Number(v); return v !== "" && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null; };
+  const vals = DB.discountRules.map((_, i) => read(`rule-${i}`));
+  const gst = read("rule-gst");
+  if (vals.includes(null) || gst === null) return show("admin-rules-error");
+  DB.discountRules.forEach((r, i) => { r.discount = vals[i]; });
+  DB.gstRate = gst;
+  saveDB();
+  show("admin-rules-success");
+}
+
+// ─── PATIENT ────────────────────────────────────────────────────
 function initPatientConsole() {
-  const pat = PATIENTS[currentUser.patientId || "P-1001"];
-  $("pat-rx-count").textContent = `${pat.prescriptions.length} records`;
-  $("pat-rx-list").innerHTML = pat.prescriptions.map(rx => `
-    <div class="list-item">
-      <div style="display:flex;justify-content:space-between">
-        <strong>${rx.rxNo}</strong><span>${rx.date}</span>
-      </div>
-      <small style="color:var(--muted)">By ${rx.doctor}</small>
-      <p style="margin-top:0.25rem">Medicines: ${rx.meds.map(m => m.name).join(", ") || "None"}</p>
-      ${rx.tests && rx.tests.length > 0 ? `<p style="margin-top:0.15rem;font-size:0.84rem;color:var(--muted)">Lab tests: ${rx.tests.join(", ")}</p>` : ""}
-    </div>
-  `).join("");
-
-  $("pat-last-bill-no").textContent = pat.lastBill.billNo;
-  $("pat-last-bill-amt").textContent = `₹${pat.lastBill.amount.toFixed(2)}`;
-
-  const renderStock = (q = "") => {
-    const filtered = MEDICINES.filter(m => m.name.toLowerCase().includes(q.toLowerCase()));
-    $("pat-stock-tbody").innerHTML = filtered.map(m => `
-      <tr>
-        <td>${m.name}</td>
-        <td>₹${m.price.toFixed(2)}</td>
-        <td><span class="badge ${m.stock > 0 ? "ok" : "low"}">${m.stock > 0 ? `In Stock (${m.stock})` : "Out of Stock"}</span></td>
-      </tr>
-    `).join("");
-  };
-
-  renderStock();
-  $("pat-stock-search").addEventListener("input", (e) => renderStock(e.target.value));
-
-  // Upcoming appointments
-  renderPatientAppointments(pat);
-
-  // Visit request form
-  $("pat-visit-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    hide("pat-visit-error");
-    hide("pat-visit-success");
-
-    const date = $("pat-visit-date").value;
-    const reason = $("pat-visit-reason").value.trim();
-    if (!date || !reason) {
-      show("pat-visit-error");
-      return;
-    }
-
-    pat.appointments.push({ date, reason, status: "Requested" });
-    renderPatientAppointments(pat);
-    show("pat-visit-success");
-    $("pat-visit-form").reset();
-  });
+  const pat = DB.patients[currentUser.patientId];
+  if (!pat) { $("pat-subtitle").textContent = "No patient record is linked to this account. Please contact the admin."; return; }
+  $("pat-subtitle").textContent = `Patient ID ${pat.id} — view your prescriptions, lab tests, pharmacy bills, medicine availability and appointments.`;
+  $("pat-stock-search").value = "";
+  $("pat-visit-date").min = todayISO();
+  $("pat-visit-doctor").innerHTML = doctors().filter((d) => d.onDuty).map((d) => `<option value="${esc(d.email)}">${esc(d.name)} — ${esc(d.department)}</option>`).join("")
+    || `<option value="">No doctor on duty today</option>`;
+  hideErrors("pat-visit-error", "pat-visit-success");
+  renderPatient();
 }
 
-// INIT
-document.addEventListener("DOMContentLoaded", initLogin);
+function renderPatient() {
+  const pid = currentUser.patientId;
+  const rxs = rxFor(pid).sort((a, b) => b.date.localeCompare(a.date));
+  $("pat-rx-count").textContent = `${rxs.length} record${rxs.length === 1 ? "" : "s"}`;
+  $("pat-rx-list").innerHTML = rxs.length ? rxs.map((r) => `
+    <div class="list-item"><div class="row-between"><strong>${esc(r.rxNo)}</strong><span>${esc(fmtDate(r.date))}</span></div>
+    <small class="muted">By ${esc(r.doctor)}</small>
+    <p style="margin-top:0.25rem">Medicines: ${esc(r.meds.map((m) => `${m.name} (${m.dosage}, ${m.duration})`).join("; ") || "None")}</p>
+    ${r.notes ? `<p class="muted" style="font-size:0.84rem">Doctor's notes: ${esc(r.notes)}</p>` : ""}
+    ${r.followUp ? `<p class="muted" style="font-size:0.84rem">Follow-up: ${esc(fmtDate(r.followUp))}</p>` : ""}</div>`).join("") : `<div class="empty-state">No prescriptions found.</div>`;
+
+  const labs = [];
+  rxs.forEach((r) => r.tests.forEach((t) => labs.push({ r, t })));
+  $("pat-lab-count").textContent = labs.length;
+  $("pat-lab-list").innerHTML = labs.length ? labs.map(({ r, t }) => `
+    <div class="list-item"><div class="row-between"><strong>${esc(t.name)}</strong>${testBadge(t)}</div>
+    <small class="muted">${esc(r.rxNo)} · ${esc(fmtDate(r.date))}${t.status === "Completed" ? ` · Result: ${esc(t.result)}` : ""}</small></div>`).join("") : `<div class="empty-state">No lab tests ordered.</div>`;
+
+  const bills = billsFor(pid);
+  $("pat-bill-count").textContent = bills.length;
+  $("pat-bill-list").innerHTML = bills.length ? bills.map((b) => `
+    <div class="list-item row-between"><div><strong>${esc(b.billNo)}</strong> · ${esc(fmtDate(b.time))}<br><small class="muted">Amount paid ${money(b.total)}</small></div>
+    <button type="button" class="btn btn-sm btn-outline" data-action="view-bill" data-bill="${esc(b.billNo)}">View</button></div>`).join("") : `<div class="empty-state">No bills yet.</div>`;
+
+  renderPatientStock();
+  renderPatientAppointments();
+}
+
+function renderPatientStock() {
+  const q = $("pat-stock-search").value.trim().toLowerCase();
+  const list = DB.medicines.filter((m) => m.name.toLowerCase().includes(q));
+  $("pat-stock-tbody").innerHTML = list.map((m) => `<tr><td>${esc(m.name)}</td><td>${money(m.price)}</td><td>${m.stock > 0 ? badge("Available", "ok") : badge("Out of Stock", "low")}</td></tr>`).join("")
+    || `<tr><td colspan="3" class="empty-state">No matching medicines.</td></tr>`;
+}
+
+function renderPatientAppointments() {
+  const appts = DB.appointments.filter((a) => a.patientId === currentUser.patientId).sort((a, b) => a.date.localeCompare(b.date));
+  $("pat-appt-count").textContent = appts.length;
+  $("pat-appt-list").innerHTML = appts.length ? appts.map((a) => `
+    <div class="list-item"><div class="row-between"><strong>${esc(fmtDate(a.date))}</strong>${badge(a.status, a.status === "Confirmed" ? "ok" : a.status === "Cancelled" ? "low" : "")}</div>
+    <small class="muted">${esc(a.doctor)}${a.dept ? ` · ${esc(a.dept)}` : ""}${a.reason ? ` · ${esc(a.reason)}` : ""}</small>
+    ${a.status === "Requested" || a.status === "Confirmed" ? `<div><button type="button" class="btn btn-sm btn-outline" data-action="patient-cancel" data-id="${esc(a.id)}">Cancel</button></div>` : ""}</div>`).join("")
+    : `<div class="empty-state">No upcoming appointments.</div>`;
+}
+
+function onVisitRequest(e) {
+  e.preventDefault();
+  hideErrors("pat-visit-error", "pat-visit-success");
+  const fail = (msg) => { $("pat-visit-error").textContent = msg; show("pat-visit-error"); };
+  const doc = DB.users.find((u) => u.email === $("pat-visit-doctor").value && u.role === "Doctor");
+  const date = $("pat-visit-date").value;
+  const reason = $("pat-visit-reason").value.trim();
+  if (!doc) return fail("No doctor is on duty today. Please try again later.");
+  if (!date || !reason) return fail("Please fill in the date and reason for your visit.");
+  if (date < todayISO()) return fail("Preferred date cannot be in the past.");
+  DB.appointments.push({ id: `AP-${nextId("appt")}`, patientId: currentUser.patientId, date, doctor: doc.name, dept: doc.department, reason, status: "Requested" });
+  saveDB();
+  renderPatientAppointments();
+  show("pat-visit-success");
+  $("pat-visit-form").reset();
+}
+
+// ─── event wiring (once) ────────────────────────────────────────
+const ACTIONS = {
+  "fill-login": (d) => { $("login-email").value = d.email; $("login-password").value = "demo"; hideErrors("login-error", "login-empty-error", "login-email-format-error"); },
+  "reset-demo": () => {
+    if (!window.confirm("Reset all demo data to its original state?")) return;
+    DB = seedDB(); saveDB(); initLogin();
+  },
+  "quick-pid": (d) => { $(d.target).value = d.pid; if (d.fetch === "doc") fetchDocPatient(); },
+  "toggle-test": (d, el) => {
+    docSelectedTests.has(d.test) ? docSelectedTests.delete(d.test) : docSelectedTests.add(d.test);
+    el.classList.toggle("active", docSelectedTests.has(d.test));
+    $("doc-lab-count").textContent = docSelectedTests.size;
+  },
+  "remove-med": (d) => { docDraftMeds.splice(+d.idx, 1); renderDocMeds(); },
+  "appt-status": (d) => {
+    const a = DB.appointments.find((x) => x.id === d.id);
+    if (a) { a.status = d.status; saveDB(); renderDocAppointments(); }
+  },
+  "save-result": (d, el) => {
+    const result = el.closest(".list-item").querySelector("[data-result-input]").value.trim();
+    if (!result) { window.alert("Enter a result before recording."); return; }
+    const rx = DB.prescriptions.find((r) => r.rxNo === d.rx);
+    if (!rx || !rx.tests[+d.idx]) return;
+    Object.assign(rx.tests[+d.idx], { status: "Completed", result });
+    saveDB(); renderDocLabs();
+  },
+  "view-bill": (d) => { const b = DB.bills.find((x) => x.billNo === d.bill); if (b) openBillModal(b, true); },
+  "print-bill": () => window.print(),
+  "close-bill": closeBillModal,
+  "toggle-duty": (d) => { const u = DB.users.find((x) => x.email === d.email); if (u) { u.onDuty = !u.onDuty; saveDB(); renderAdmin(); } },
+  "delete-user": (d) => deleteUser(d.email),
+  "patient-cancel": (d) => {
+    const a = DB.appointments.find((x) => x.id === d.id && x.patientId === currentUser.patientId);
+    if (a) { a.status = "Cancelled"; saveDB(); renderPatientAppointments(); }
+  }
+};
+
+function bindEvents() {
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-action]");
+    if (!el || !ACTIONS[el.dataset.action]) return;
+    e.preventDefault();
+    ACTIONS[el.dataset.action](el.dataset, el);
+  });
+  $("bill-modal-overlay").addEventListener("click", (e) => { if (e.target === $("bill-modal-overlay")) closeBillModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBillModal(); });
+  document.addEventListener("change", (e) => {
+    if (e.target.dataset.equip) {
+      const eq = DB.equipment.find((x) => x.id === e.target.dataset.equip);
+      if (eq) { eq.status = e.target.value; saveDB(); }
+    }
+  });
+
+  $("login-form").addEventListener("submit", onLoginSubmit);
+  $("logout-btn").addEventListener("click", logout);
+
+  $("doc-fetch-btn").addEventListener("click", fetchDocPatient);
+  $("doc-patient-id").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchDocPatient(); });
+  $("doc-add-med-btn").addEventListener("click", addDocMed);
+  $("doc-save-rx-btn").addEventListener("click", saveDocPrescription);
+
+  $("pharm-fetch-btn").addEventListener("click", fetchPharmPatient);
+  $("pharm-patient-id").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchPharmPatient(); });
+  $("pharm-rx-select").addEventListener("change", renderPharmMeds);
+  $("pharm-med-list").addEventListener("change", (e) => { if (e.target.classList.contains("pharm-med-chk")) recalcPharmacyBill(); });
+  $("pharm-discount-cat").addEventListener("change", recalcPharmacyBill);
+  $("pharm-gen-bill-btn").addEventListener("click", generateBill);
+  $("pharm-restock-btn").addEventListener("click", restock);
+
+  $("admin-role").addEventListener("change", toggleAdminPatientFields);
+  $("admin-user-form").addEventListener("submit", onCreateUser);
+  $("admin-staff-search").addEventListener("input", renderAdminUsers);
+  $("admin-add-dept-btn").addEventListener("click", () => {
+    hide("admin-dept-error");
+    const v = $("admin-new-dept").value.trim();
+    if (!v) { $("admin-dept-error").textContent = "Enter a department name."; return show("admin-dept-error"); }
+    if (DB.departments.some((d) => d.toLowerCase() === v.toLowerCase())) { $("admin-dept-error").textContent = "That department already exists."; return show("admin-dept-error"); }
+    DB.departments.push(v); saveDB(); $("admin-new-dept").value = ""; renderAdmin();
+  });
+  $("admin-rules-save").addEventListener("click", saveRules);
+  $("admin-equip-add").addEventListener("click", () => {
+    hide("admin-equip-error");
+    const v = $("admin-equip-name").value.trim();
+    if (!v) return show("admin-equip-error");
+    DB.equipment.push({ id: `EQ-${nextId("equip")}`, name: v, status: "Operational" });
+    saveDB(); $("admin-equip-name").value = ""; renderAdmin();
+  });
+
+  $("pat-stock-search").addEventListener("input", renderPatientStock);
+  $("pat-visit-form").addEventListener("submit", onVisitRequest);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("storage-warning").classList.toggle("hidden", storageOK);
+  initLogin();
+  bindEvents();
+});
