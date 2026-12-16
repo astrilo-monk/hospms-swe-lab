@@ -62,6 +62,22 @@
           <div id="doc-appt-list" class="empty-state">No appointments.</div>
         </div>
         <div class="card">
+          <div class="card-title-row"><h2>Register new patient</h2><button type="button" class="btn btn-sm btn-secondary" data-action="toggle-reg" id="doc-reg-toggle">+ Add patient</button></div>
+          <form id="doc-reg-form" class="hidden" novalidate>
+            <div class="admin-form-grid">
+              <div class="form-group"><label for="reg-name">Full name *</label><input type="text" id="reg-name" /></div>
+              <div class="form-group"><label for="reg-age">Age *</label><input type="number" id="reg-age" min="0" max="120" step="1" /></div>
+              <div class="form-group"><label for="reg-gender">Gender</label><select id="reg-gender"><option>Not specified</option><option>Female</option><option>Male</option><option>Other</option></select></div>
+              <div class="form-group"><label for="reg-blood">Blood group</label><select id="reg-blood"><option>Not specified</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
+              <div class="form-group"><label for="reg-phone">Phone (10 digits)</label><input type="tel" id="reg-phone" /></div>
+              <div class="form-group"><label for="reg-history">Known history / allergies</label><input type="text" id="reg-history" /></div>
+            </div>
+            <p id="reg-error" class="error-msg hidden"></p>
+            <button type="submit" class="btn btn-primary">Register &amp; open patient</button>
+          </form>
+          <p id="reg-success" class="success-msg hidden"></p>
+        </div>
+        <div class="card">
           <span class="step-tag">Step 1</span>
           <h2>Patient lookup</h2>
           <div class="inline-form">
@@ -69,6 +85,7 @@
             <button type="button" id="doc-fetch-btn" class="btn btn-primary">Fetch</button>
           </div>
           <p class="hint">Try: <a href="#" data-action="quick-pid" data-target="doc-patient-id" data-pid="P-1001">P-1001</a>, <a href="#" data-action="quick-pid" data-target="doc-patient-id" data-pid="P-1002">P-1002</a></p>
+          <p id="doc-lookup-ok" class="success-msg hidden"></p>
           <p id="doc-lookup-error" class="error-msg hidden">Patient not found. Check the ID and try again.</p>
           <p id="doc-pid-empty-error" class="error-msg hidden">Please enter a Patient ID before fetching.</p>
           <p id="doc-pid-format-error" class="error-msg hidden">Invalid format. Patient ID must start with "P-" followed by digits (e.g. P-1001).</p>
@@ -148,6 +165,7 @@
             <button type="button" id="pharm-fetch-btn" class="btn btn-primary">Fetch</button>
           </div>
           <p class="hint">Try: <a href="#" data-action="quick-pid" data-target="pharm-patient-id" data-pid="P-1001">P-1001</a>, <a href="#" data-action="quick-pid" data-target="pharm-patient-id" data-pid="P-1002">P-1002</a></p>
+          <p id="pharm-lookup-ok" class="success-msg hidden"></p>
           <p id="pharm-lookup-error" class="error-msg hidden">Patient not found. Check the ID and try again.</p>
           <p id="pharm-pid-empty-error" class="error-msg hidden">Please enter a Patient ID before fetching.</p>
           <p id="pharm-pid-format-error" class="error-msg hidden">Invalid format. Patient ID must start with "P-" followed by digits (e.g. P-1001).</p>
