@@ -4,7 +4,8 @@
    User → Patient / Doctor / Admin (+ Pharmacist), Appointment, Prescription, Test, Bill, Medicine.
    All data is fictional and kept in localStorage (falls back to memory if unavailable). */
 
-const STORE_KEY = "hmis.demo.v2";
+const APP_VERSION = "3";
+const STORE_KEY = "hmis.demo.v3";
 const LOW_STOCK = 20;
 
 // ─── helpers ────────────────────────────────────────────────────
@@ -33,10 +34,25 @@ const isValidPatientId = (p) => /^P-\d+$/.test(p);
 // Accepts "P-1001", "p1001", "1001" → "P-1001"
 const normalizePid = (raw) => { const m = raw.trim().match(/^p?-?\s*(\d+)$/i); return m ? `P-${m[1]}` : raw.trim().toUpperCase(); };
 
+// Safe binding: a missing element never stops the rest of the app from starting.
+const missing = [];
+function on(id, evt, fn) {
+  const el = $(id);
+  if (!el) { missing.push(id); return; }
+  el.addEventListener(evt, fn);
+}
+function reportProblem(msg) {
+  const box = $("app-error");
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+window.addEventListener("error", (e) => reportProblem(`Something went wrong: ${e.message}. Reload the page; if it persists, re-upload ALL project files.`));
+
 // ─── data store ─────────────────────────────────────────────────
 function seedDB() {
   return {
-    version: 2,
+    version: 3,
     users: [
       { name: "Dr. Demo", role: "Doctor", department: "General Medicine", email: "doctor@example.org", password: "demo", onDuty: true },
       { name: "Dr. Meera Iyer", role: "Doctor", department: "Cardiology", email: "doctor2@example.org", password: "demo", onDuty: false },
@@ -60,24 +76,20 @@ function seedDB() {
     },
     prescriptions: [
       { rxNo: "RX-20260910-001", patientId: "P-1001", date: "2026-09-10", doctor: "Dr. Demo", notes: "Seasonal allergy with mild fever.", followUp: "",
-        meds: [{ name: "Paracetamol 650mg", dosage: "1-0-1 SOS", duration: "3 days", dispensed: true }, { name: "Cetirizine 10mg", dosage: "0-0-1 at night", duration: "5 days", dispensed: true }],
+        meds: [{ name: "Paracetamol 650mg", dosage: "1-0-1 SOS", duration: "3 days", dispensed: false }, { name: "Cetirizine 10mg", dosage: "0-0-1 at night", duration: "5 days", dispensed: false }],
         tests: [{ name: "Complete Blood Count (CBC)", status: "Completed", result: "Within normal limits (demo)" }] },
       { rxNo: "RX-20260814-009", patientId: "P-1001", date: "2026-08-14", doctor: "Dr. Demo", notes: "Acidity.", followUp: "",
         meds: [{ name: "Pantoprazole 40mg", dosage: "1-0-0 before breakfast", duration: "7 days", dispensed: true }], tests: [] },
       { rxNo: "RX-20260912-004", patientId: "P-1002", date: "2026-09-12", doctor: "Dr. Demo", notes: "Throat infection.", followUp: "",
-        meds: [{ name: "Azithromycin 500mg", dosage: "1-0-0 after lunch", duration: "3 days", dispensed: true }],
+        meds: [{ name: "Azithromycin 500mg", dosage: "1-0-0 after lunch", duration: "3 days", dispensed: false }],
         tests: [{ name: "Lipid Profile", status: "Pending", result: "" }] }
     ],
     appointments: [
       { id: "AP-1", patientId: "P-1001", date: addDays(7), doctor: "Dr. Demo", dept: "General Medicine", reason: "Routine check-up", status: "Confirmed" }
     ],
     bills: [
-      { billNo: "BL-20260910-114", patientId: "P-1001", rxNo: "RX-20260910-001", time: "2026-09-10T11:10:00", by: "Pharmacist Demo",
-        items: [{ name: "Paracetamol 650mg", price: 25 }, { name: "Cetirizine 10mg", price: 32.5 }], subtotal: 57.5, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 2.88, total: 60.38 },
       { billNo: "BL-20260814-099", patientId: "P-1001", rxNo: "RX-20260814-009", time: "2026-08-14T10:00:00", by: "Pharmacist Demo",
-        items: [{ name: "Pantoprazole 40mg", price: 60 }], subtotal: 60, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 3, total: 63 },
-      { billNo: "BL-20260912-119", patientId: "P-1002", rxNo: "RX-20260912-004", time: "2026-09-12T12:00:00", by: "Pharmacist Demo",
-        items: [{ name: "Azithromycin 500mg", price: 110 }], subtotal: 110, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 5.5, total: 115.5 }
+        items: [{ name: "Pantoprazole 40mg", price: 60 }], subtotal: 60, discountLabel: "General OPD", discountPct: 0, discountAmt: 0, gstPct: 5, gstAmt: 3, total: 63 }
     ],
     restocks: [],
     equipment: [
@@ -99,7 +111,7 @@ let storageOK = true;
 function loadDB() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) { const d = JSON.parse(raw); if (d && d.version === 2) return d; }
+    if (raw) { const d = JSON.parse(raw); if (d && d.version === 3) return d; }
   } catch (e) { storageOK = false; }
   return seedDB();
 }
@@ -409,7 +421,7 @@ function renderPharmRxPicker(selectedRx) {
   const forTests = all[0];
   if (pending.length === 0) {
     hide("pharm-rx-picker-wrap");
-    $("pharm-med-list").innerHTML = `<span class="empty-state">${all.length ? "All prescribed medicines have already been dispensed." : "No prescriptions found for this patient."}</span>`;
+    $("pharm-med-list").innerHTML = `<span class="empty-state">${all.length ? "Nothing left to bill — every prescribed medicine has been dispensed. A doctor must write a new prescription." : "No prescriptions found for this patient. A doctor must prescribe first."}</span>`;
     recalcPharmacyBill();
   } else {
     show("pharm-rx-picker-wrap");
@@ -466,7 +478,10 @@ function generateBill() {
   hideErrors("pharm-bill-error", "pharm-bill-success");
   const rx = currentPharmRx();
   const b = billAmounts();
-  if (!pharmLoadedPatient || !rx || b.checked.length === 0) return show("pharm-bill-error");
+  const err = (m) => { $("pharm-bill-error").textContent = m; show("pharm-bill-error"); };
+  if (!pharmLoadedPatient) return err("Fetch a patient first (enter a Patient ID and tap Fetch).");
+  if (!rx) return err("This patient has no undispensed prescription. A doctor must prescribe first.");
+  if (b.checked.length === 0) return err("Tick at least one available medicine before generating the bill.");
   const items = [];
   for (const el of b.checked) {
     const med = rx.meds[parseInt(el.dataset.idx, 10)];
@@ -480,7 +495,6 @@ function generateBill() {
     discountAmt: b.discountAmt, gstPct: DB.gstRate, gstAmt: b.gstAmt, total: b.total };
   DB.bills.push(bill);
   saveDB();
-  $("pharm-bill-error").textContent = "Select at least one available medicine before generating the bill.";
   $("pharm-bill-no").textContent = bill.billNo;
   $("pharm-bill-time").textContent = fmtDateTime(bill.time);
   $("pharm-bill-paid").textContent = money(bill.total);
@@ -781,7 +795,7 @@ function bindEvents() {
     e.preventDefault();
     ACTIONS[el.dataset.action](el.dataset, el);
   });
-  $("bill-modal-overlay").addEventListener("click", (e) => { if (e.target === $("bill-modal-overlay")) closeBillModal(); });
+  on("bill-modal-overlay", "click", (e) => { if (e.target === $("bill-modal-overlay")) closeBillModal(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBillModal(); });
   document.addEventListener("change", (e) => {
     if (e.target.dataset.equip) {
@@ -790,35 +804,35 @@ function bindEvents() {
     }
   });
 
-  $("login-form").addEventListener("submit", onLoginSubmit);
-  $("logout-btn").addEventListener("click", logout);
+  on("login-form", "submit", onLoginSubmit);
+  on("logout-btn", "click", logout);
 
-  $("doc-fetch-btn").addEventListener("click", fetchDocPatient);
-  $("doc-patient-id").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchDocPatient(); });
-  $("doc-add-med-btn").addEventListener("click", addDocMed);
-  $("doc-save-rx-btn").addEventListener("click", saveDocPrescription);
-  $("doc-reg-form").addEventListener("submit", registerPatient);
+  on("doc-fetch-btn", "click", fetchDocPatient);
+  on("doc-patient-id", "keydown", (e) => { if (e.key === "Enter") fetchDocPatient(); });
+  on("doc-add-med-btn", "click", addDocMed);
+  on("doc-save-rx-btn", "click", saveDocPrescription);
+  on("doc-reg-form", "submit", registerPatient);
 
-  $("pharm-fetch-btn").addEventListener("click", fetchPharmPatient);
-  $("pharm-patient-id").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchPharmPatient(); });
-  $("pharm-rx-select").addEventListener("change", renderPharmMeds);
-  $("pharm-med-list").addEventListener("change", (e) => { if (e.target.classList.contains("pharm-med-chk")) recalcPharmacyBill(); });
-  $("pharm-discount-cat").addEventListener("change", recalcPharmacyBill);
-  $("pharm-gen-bill-btn").addEventListener("click", generateBill);
-  $("pharm-restock-btn").addEventListener("click", restock);
+  on("pharm-fetch-btn", "click", fetchPharmPatient);
+  on("pharm-patient-id", "keydown", (e) => { if (e.key === "Enter") fetchPharmPatient(); });
+  on("pharm-rx-select", "change", renderPharmMeds);
+  on("pharm-med-list", "change", (e) => { if (e.target.classList.contains("pharm-med-chk")) recalcPharmacyBill(); });
+  on("pharm-discount-cat", "change", recalcPharmacyBill);
+  on("pharm-gen-bill-btn", "click", generateBill);
+  on("pharm-restock-btn", "click", restock);
 
-  $("admin-role").addEventListener("change", toggleAdminPatientFields);
-  $("admin-user-form").addEventListener("submit", onCreateUser);
-  $("admin-staff-search").addEventListener("input", renderAdminUsers);
-  $("admin-add-dept-btn").addEventListener("click", () => {
+  on("admin-role", "change", toggleAdminPatientFields);
+  on("admin-user-form", "submit", onCreateUser);
+  on("admin-staff-search", "input", renderAdminUsers);
+  on("admin-add-dept-btn", "click", () => {
     hide("admin-dept-error");
     const v = $("admin-new-dept").value.trim();
     if (!v) { $("admin-dept-error").textContent = "Enter a department name."; return show("admin-dept-error"); }
     if (DB.departments.some((d) => d.toLowerCase() === v.toLowerCase())) { $("admin-dept-error").textContent = "That department already exists."; return show("admin-dept-error"); }
     DB.departments.push(v); saveDB(); $("admin-new-dept").value = ""; renderAdmin();
   });
-  $("admin-rules-save").addEventListener("click", saveRules);
-  $("admin-equip-add").addEventListener("click", () => {
+  on("admin-rules-save", "click", saveRules);
+  on("admin-equip-add", "click", () => {
     hide("admin-equip-error");
     const v = $("admin-equip-name").value.trim();
     if (!v) return show("admin-equip-error");
@@ -826,12 +840,18 @@ function bindEvents() {
     saveDB(); $("admin-equip-name").value = ""; renderAdmin();
   });
 
-  $("pat-stock-search").addEventListener("input", renderPatientStock);
-  $("pat-visit-form").addEventListener("submit", onVisitRequest);
+  on("pat-stock-search", "input", renderPatientStock);
+  on("pat-visit-form", "submit", onVisitRequest);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   $("storage-warning").classList.toggle("hidden", storageOK);
   initLogin();
   bindEvents();
+  const meta = document.querySelector('meta[name="app-version"]');
+  if (!meta || meta.content !== APP_VERSION) {
+    reportProblem("index.html and app.js are different versions. Upload both files (and styles.css) again, then hard-refresh.");
+  } else if (missing.length) {
+    reportProblem(`Page is missing: ${missing.join(", ")}. Re-upload index.html.`);
+  }
 });
