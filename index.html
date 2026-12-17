@@ -3,31 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="app-version" content="3" />
   <title>HMIS — Hospital Management Information System</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Top Bar -->
   <header id="topbar" class="topbar hidden">
     <div class="brand">
       <div class="logo-box">H</div>
-      <div><strong>HMIS</strong><span>Hospital Management Information System</span></div>
+      <div>
+        <strong>HMIS</strong>
+        <span>Hospital Management Information System</span>
+      </div>
     </div>
     <div class="user-meta">
+      <div class="greet"><strong id="active-user-name"></strong><small id="topbar-date"></small></div>
       <span id="active-role-badge" class="badge"></span>
-      <span id="active-user-name"></span>
-      <button id="logout-btn" type="button" class="btn btn-outline">Sign out</button>
+      <button id="logout-btn" class="btn btn-outline">Sign out</button>
     </div>
   </header>
-  <div id="app-error" class="warn-banner error-banner hidden" role="alert"></div>
-  <div id="storage-warning" class="warn-banner hidden">Browser storage is unavailable — changes will be lost when you reload this page.</div>
 
-  <!-- LOGIN -->
+  <!-- LOGIN GATEWAY -->
   <main id="login-view" class="login-wrapper">
     <div class="login-card">
       <div class="logo-box large">H</div>
       <h1>HMIS Sign in</h1>
       <p class="subtitle">Hospital Management Information System<br><small>one gateway, one account per role</small></p>
+
       <form id="login-form" novalidate>
         <div class="form-group">
           <label for="login-email">Email address</label>
@@ -37,48 +39,74 @@
           <label for="login-password">Password</label>
           <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password" />
         </div>
-        <p id="login-error" class="error-msg hidden">Invalid email or password. Select a demo account below.</p>
-        <p id="login-empty-error" class="error-msg hidden">Please enter both email and password.</p>
-        <p id="login-email-format-error" class="error-msg hidden">Invalid email format. Please enter a valid email address.</p>
         <button type="submit" class="btn btn-primary full-width">Sign in</button>
       </form>
+
       <div class="demo-accounts">
-        <p class="hint">Use a demo account below (password <code>demo</code>), or type a wrong one to see the error states.</p>
+        <p class="hint">Use one of the demo accounts below, or type a wrong one to see the error popups.</p>
         <div id="demo-account-list" class="demo-grid"></div>
-        <button type="button" class="btn btn-outline full-width" data-action="reset-demo">Reset demo data</button>
+        <p class="hint"><a href="#" id="reset-demo">Reset demo data</a></p>
       </div>
     </div>
   </main>
 
-  <!-- DOCTOR -->
+  <!-- DOCTOR CONSOLE -->
   <section id="doctor-view" class="console-container hidden">
     <div class="console-header">
-      <p class="breadcrumb">Doctor / <strong>Consultation</strong></p>
-      <h1>Clinical Consultation</h1>
-      <p class="subtitle">View appointments, pull up a patient's history, prescribe medicines and lab tests, and record the case summary.</p>
+      <p class="breadcrumb">Doctor / <strong>New Prescription</strong></p>
+      <h1>New Prescription</h1>
+      <p class="subtitle">Register a patient if new, pull up their history, then prescribe medicines and lab tests in one go.</p>
     </div>
+
     <div class="grid-layout">
       <div class="main-col">
-        <div class="card">
-          <div class="card-title-row"><h2>My appointments &amp; check-ups</h2><span id="doc-appt-count" class="badge">0</span></div>
-          <div id="doc-appt-list" class="empty-state">No appointments.</div>
-        </div>
-        <div class="card">
-          <div class="card-title-row"><h2>Register new patient</h2><button type="button" class="btn btn-sm btn-secondary" data-action="toggle-reg" id="doc-reg-toggle">+ Add patient</button></div>
-          <form id="doc-reg-form" class="hidden" novalidate>
+        <!-- Register new patient -->
+        <details class="card" id="doc-register-card">
+          <summary><strong>Register a new patient</strong> <span class="hint">— first visit? create the patient record here</span></summary>
+          <form id="doc-reg-form" novalidate>
             <div class="admin-form-grid">
-              <div class="form-group"><label for="reg-name">Full name *</label><input type="text" id="reg-name" /></div>
-              <div class="form-group"><label for="reg-age">Age *</label><input type="number" id="reg-age" min="0" max="120" step="1" /></div>
-              <div class="form-group"><label for="reg-gender">Gender</label><select id="reg-gender"><option>Not specified</option><option>Female</option><option>Male</option><option>Other</option></select></div>
-              <div class="form-group"><label for="reg-blood">Blood group</label><select id="reg-blood"><option>Not specified</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
-              <div class="form-group"><label for="reg-phone">Phone (10 digits)</label><input type="tel" id="reg-phone" /></div>
-              <div class="form-group"><label for="reg-history">Known history / allergies</label><input type="text" id="reg-history" /></div>
+              <div class="form-group">
+                <label for="doc-reg-name">Full name</label>
+                <input type="text" id="doc-reg-name" placeholder="e.g. Anita Sharma" />
+              </div>
+              <div class="form-group">
+                <label for="doc-reg-age">Age</label>
+                <input type="text" id="doc-reg-age" inputmode="numeric" placeholder="e.g. 34" />
+              </div>
+              <div class="form-group">
+                <label for="doc-reg-gender">Gender</label>
+                <select id="doc-reg-gender">
+                  <option value="">Select gender</option>
+                  <option>Male</option><option>Female</option><option>Other</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="doc-reg-blood">Blood group</label>
+                <select id="doc-reg-blood">
+                  <option value="">Select blood group</option>
+                  <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+                  <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+                  <option>Unknown</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="doc-reg-phone">Mobile number</label>
+                <input type="text" id="doc-reg-phone" inputmode="numeric" placeholder="10 digits" />
+              </div>
+              <div class="form-group">
+                <label for="doc-reg-email">Email <small>(optional — creates a patient login)</small></label>
+                <input type="email" id="doc-reg-email" placeholder="patient@example.org" />
+              </div>
             </div>
-            <p id="reg-error" class="error-msg hidden"></p>
-            <button type="submit" class="btn btn-primary">Register &amp; open patient</button>
+            <div class="form-group">
+              <label for="doc-reg-history">Known conditions / allergies <small>(optional)</small></label>
+              <input type="text" id="doc-reg-history" placeholder="e.g. Penicillin allergy" />
+            </div>
+            <button type="submit" class="btn btn-primary">Register patient</button>
           </form>
-          <p id="reg-success" class="success-msg hidden"></p>
-        </div>
+        </details>
+
+        <!-- Step 1 -->
         <div class="card">
           <span class="step-tag">Step 1</span>
           <h2>Patient lookup</h2>
@@ -86,79 +114,90 @@
             <input type="text" id="doc-patient-id" placeholder="Enter Patient ID (e.g. P-1001)" />
             <button type="button" id="doc-fetch-btn" class="btn btn-primary">Fetch</button>
           </div>
-          <p class="hint">Try: <a href="#" data-action="quick-pid" data-target="doc-patient-id" data-pid="P-1001">P-1001</a>, <a href="#" data-action="quick-pid" data-target="doc-patient-id" data-pid="P-1002">P-1002</a></p>
-          <p id="doc-lookup-ok" class="success-msg hidden"></p>
-          <p id="doc-lookup-error" class="error-msg hidden">Patient not found. Check the ID and try again.</p>
-          <p id="doc-pid-empty-error" class="error-msg hidden">Please enter a Patient ID before fetching.</p>
-          <p id="doc-pid-format-error" class="error-msg hidden">Invalid format. Patient ID must start with "P-" followed by digits (e.g. P-1001).</p>
+          <p class="hint">Try: <span id="doc-quick-ids"></span></p>
         </div>
+
+        <!-- Step 2 -->
         <div class="card">
           <span class="step-tag">Step 2</span>
           <h2>Patient history</h2>
           <div id="doc-patient-history" class="empty-state">No patient loaded yet — fetch a patient ID above.</div>
         </div>
+
+        <!-- Step 3 -->
         <div class="card">
           <span class="step-tag">Step 3</span>
           <h2>Medicines to prescribe</h2>
           <div class="inline-form wrap">
-            <select id="doc-med-select" aria-label="Medicine"></select>
+            <select id="doc-med-select"></select>
             <input type="text" id="doc-med-dosage" placeholder="Dosage & instructions (e.g. 1-0-1 after food)" />
             <input type="text" id="doc-med-duration" placeholder="Duration in days (e.g. 5)" />
             <button type="button" id="doc-add-med-btn" class="btn btn-secondary">Add</button>
           </div>
-          <p id="doc-med-error" class="error-msg hidden"></p>
           <table class="data-table">
-            <thead><tr><th>Medicine</th><th>Dosage &amp; instructions</th><th>Duration</th><th>Action</th></tr></thead>
+            <thead>
+              <tr><th>Medicine</th><th>Dosage & instructions</th><th>Duration</th><th>Action</th></tr>
+            </thead>
             <tbody id="doc-med-tbody"></tbody>
           </table>
         </div>
+
+        <!-- Step 4 -->
         <div class="card">
           <span class="step-tag">Step 4</span>
-          <h2>Order lab tests</h2>
+          <h2>Lab tests</h2>
           <div id="doc-lab-options" class="chip-group"></div>
         </div>
-        <div class="card">
-          <div class="card-title-row"><h2>Patient lab tests &amp; reports</h2><span id="doc-lab-total" class="badge">0</span></div>
-          <div id="doc-lab-status" class="empty-state">Load a patient to see their lab tests.</div>
-        </div>
       </div>
+
       <aside class="side-col">
+        <!-- Appointments -->
+        <div class="card">
+          <div class="card-title-row">
+            <h2>Appointments &amp; visit requests</h2>
+            <span id="doc-appt-count" class="badge">0</span>
+          </div>
+          <div id="doc-appt-list" class="empty-state">No upcoming appointments.</div>
+        </div>
+
+        <!-- Step 5 -->
         <div class="card sticky">
           <span class="step-tag">Step 5</span>
           <h2>Visit summary</h2>
           <div class="stat-row"><span>Medicines added</span><strong id="doc-med-count">0</strong></div>
-          <div class="stat-row"><span>Lab tests ordered</span><strong id="doc-lab-count">0</strong></div>
+          <div class="stat-row"><span>Lab tests assigned</span><strong id="doc-lab-count">0</strong></div>
           <div class="form-group">
-            <label for="doc-followup">Follow-up date (optional)</label>
+            <label for="doc-followup">Follow-up date</label>
             <input type="date" id="doc-followup" />
           </div>
           <div class="form-group">
-            <label for="doc-notes">Case summary / notes *</label>
+            <label for="doc-notes">Case summary / notes</label>
             <textarea id="doc-notes" rows="3" placeholder="Clinical observations..."></textarea>
           </div>
-          <p id="doc-save-error" class="error-msg hidden"></p>
-          <button type="button" id="doc-save-rx-btn" class="btn btn-primary full-width">Save &amp; Send Prescription</button>
+          <button type="button" id="doc-save-rx-btn" class="btn btn-primary full-width">Review &amp; Save Prescription</button>
+
           <div class="receipt-box">
             <div class="stat-row"><span>PRESCRIPTION NO.</span><strong id="doc-rx-no">—</strong></div>
             <div class="stat-row"><span>DATE</span><strong id="doc-rx-date">—</strong></div>
             <div class="stat-row"><span>Patient</span><strong id="doc-rx-patient">—</strong></div>
-            <div class="stat-row"><span>Prescribed by</span><strong id="doc-rx-doctor">—</strong></div>
+            <div class="stat-row"><span>Prescribed by</span><strong id="doc-rx-by">—</strong></div>
           </div>
-          <p id="doc-save-success" class="success-msg hidden">Prescription saved and sent to pharmacy.</p>
         </div>
       </aside>
     </div>
   </section>
 
-  <!-- PHARMACY -->
+  <!-- PHARMACY CONSOLE -->
   <section id="pharmacy-view" class="console-container hidden">
     <div class="console-header">
-      <p class="breadcrumb">Pharmacy / <strong>Dispensing, Stock &amp; Billing</strong></p>
-      <h1>Pharmacy</h1>
-      <p class="subtitle">Look up a patient, dispense against their prescription, generate bills, and manage stock.</p>
+      <p class="breadcrumb">Pharmacy / <strong>Generate Bill</strong></p>
+      <h1>Generate Bill</h1>
+      <p class="subtitle">Look up a patient, confirm the medicines supplied against their prescription, and generate the final bill.</p>
     </div>
+
     <div class="grid-layout">
       <div class="main-col">
+        <!-- Step 1 -->
         <div class="card">
           <span class="step-tag">Step 1</span>
           <h2>Patient lookup</h2>
@@ -166,99 +205,122 @@
             <input type="text" id="pharm-patient-id" placeholder="Enter Patient ID (e.g. P-1001)" />
             <button type="button" id="pharm-fetch-btn" class="btn btn-primary">Fetch</button>
           </div>
-          <p class="hint">Try: <a href="#" data-action="quick-pid" data-target="pharm-patient-id" data-pid="P-1001">P-1001</a>, <a href="#" data-action="quick-pid" data-target="pharm-patient-id" data-pid="P-1002">P-1002</a></p>
-          <p id="pharm-lookup-ok" class="success-msg hidden"></p>
-          <p id="pharm-lookup-error" class="error-msg hidden">Patient not found. Check the ID and try again.</p>
-          <p id="pharm-pid-empty-error" class="error-msg hidden">Please enter a Patient ID before fetching.</p>
-          <p id="pharm-pid-format-error" class="error-msg hidden">Invalid format. Patient ID must start with "P-" followed by digits (e.g. P-1001).</p>
+          <p class="hint">Try: <span id="pharm-quick-ids"></span></p>
         </div>
+
+        <!-- Step 2 -->
         <div class="card">
           <span class="step-tag">Step 2</span>
           <h2>Patient details</h2>
           <div id="pharm-patient-details" class="empty-state">No patient loaded yet — fetch a patient ID above.</div>
         </div>
+
+        <!-- Step 3 -->
         <div class="card">
           <span class="step-tag">Step 3 · confirm what's supplied</span>
           <h2>Prescribed medicines</h2>
-          <div class="form-group" id="pharm-rx-picker-wrap">
-            <label for="pharm-rx-select">Prescription</label>
-            <select id="pharm-rx-select"></select>
-          </div>
           <div id="pharm-med-list" class="empty-state">Medicine list will appear once a patient is loaded.</div>
         </div>
+
+        <!-- Prescribed lab tests -->
         <div class="card">
-          <div class="card-title-row"><h2>Prescribed lab tests</h2><span id="pharm-test-count" class="badge">0 tests</span></div>
+          <div class="card-title-row">
+            <h2>Prescribed lab tests</h2>
+            <span id="pharm-test-count" class="badge">0 tests</span>
+          </div>
           <div id="pharm-test-list" class="empty-state">Lab tests will appear once a patient is loaded.</div>
         </div>
+
+        <!-- Restock -->
         <div class="card">
-          <div class="card-title-row"><h2>Bills for this patient</h2><span id="pharm-bill-hist-count" class="badge">0</span></div>
-          <div id="pharm-bill-history" class="empty-state">Load a patient to see past bills. Duplicate copies can be issued from here.</div>
+          <div class="card-title-row">
+            <h2>Restock medicines</h2>
+            <span class="badge">Pharmacy stock</span>
+          </div>
+          <form id="pharm-restock-form" class="inline-form wrap" novalidate>
+            <select id="pharm-restock-med"></select>
+            <input type="text" id="pharm-restock-qty" inputmode="numeric" placeholder="Quantity to add (e.g. 50)" />
+            <button type="submit" class="btn btn-secondary">Add stock</button>
+          </form>
         </div>
       </div>
+
+      <!-- Step 4 -->
       <aside class="side-col">
         <div class="card sticky">
           <span class="step-tag">Step 4</span>
           <h2>Bill summary</h2>
-          <div class="stat-row"><span>Items to bill</span><strong id="pharm-item-count">0</strong></div>
+          <div class="stat-row"><span id="pharm-item-count-label">Items to bill</span><strong id="pharm-item-count">0</strong></div>
           <div class="stat-row"><span>Subtotal</span><strong id="pharm-subtotal">₹0.00</strong></div>
           <div class="form-group" style="margin-top:0.5rem">
             <label for="pharm-discount-cat">Discount category</label>
             <select id="pharm-discount-cat"></select>
           </div>
-          <div class="stat-row"><span id="pharm-discount-label">Discount</span><strong id="pharm-discount-amt">−₹0.00</strong></div>
+          <div class="stat-row">
+            <label for="pharm-discount">Discount (%)</label>
+            <input type="text" id="pharm-discount" value="0" inputmode="decimal" style="width:70px;text-align:right" />
+          </div>
           <div class="stat-row"><span id="pharm-gst-label">GST</span><strong id="pharm-gst-amt">₹0.00</strong></div>
-          <div class="stat-row total"><span>Total payable</span><strong id="pharm-total">₹0.00</strong></div>
-          <p id="pharm-bill-error" class="error-msg hidden">Select at least one available medicine before generating the bill.</p>
+          <div class="stat-row total"><span id="pharm-total-label">Total payable</span><strong id="pharm-total">₹0.00</strong></div>
+
           <button type="button" id="pharm-gen-bill-btn" class="btn btn-primary full-width">Generate Final Bill</button>
+          <button type="button" id="pharm-dup-bill-btn" class="btn btn-outline full-width">Reprint duplicate bill</button>
+
           <div class="receipt-box">
             <div class="stat-row"><span>BILL NO.</span><strong id="pharm-bill-no">—</strong></div>
-            <div class="stat-row"><span>DATE &amp; TIME</span><strong id="pharm-bill-time">—</strong></div>
+            <div class="stat-row"><span>DATE & TIME</span><strong id="pharm-bill-time">—</strong></div>
             <div class="stat-row"><span>Patient</span><strong id="pharm-bill-patient">—</strong></div>
             <div class="stat-row"><span>Patient ID</span><strong id="pharm-bill-pid">—</strong></div>
             <div class="stat-row"><span>Billed by</span><strong id="pharm-bill-by">—</strong></div>
             <div class="stat-row"><span>Amount paid</span><strong id="pharm-bill-paid">₹0.00</strong></div>
           </div>
-          <p id="pharm-bill-success" class="success-msg hidden">Bill generated, stock updated and recorded.</p>
-        </div>
-        <div class="card">
-          <div class="card-title-row"><h2>Stock &amp; restocking</h2><span class="badge">Inventory</span></div>
-          <table class="data-table">
-            <thead><tr><th>Medicine</th><th>Stock</th></tr></thead>
-            <tbody id="pharm-stock-tbody"></tbody>
-          </table>
-          <div class="inline-form wrap" style="margin-top:0.75rem">
-            <select id="pharm-restock-med" aria-label="Medicine to restock"></select>
-            <input type="number" id="pharm-restock-qty" min="1" max="10000" step="1" placeholder="Qty" />
-            <button type="button" id="pharm-restock-btn" class="btn btn-secondary">Restock</button>
-          </div>
-          <p id="pharm-restock-error" class="error-msg hidden"></p>
-          <p id="pharm-restock-success" class="success-msg hidden"></p>
         </div>
       </aside>
     </div>
   </section>
 
-  <!-- ADMIN -->
+  <!-- ADMIN CONSOLE -->
   <section id="admin-view" class="console-container hidden">
     <div class="console-header">
       <p class="breadcrumb">Admin / <strong>Dashboard &amp; Staff Management</strong></p>
       <h1>Admin Dashboard</h1>
-      <p class="subtitle">Hospital operations overview, staff and patient accounts, duty roster, departments, billing rules, equipment and restocking.</p>
+      <p class="subtitle">Overview of hospital operations, staff management, duty scheduling, and billing rules.</p>
     </div>
+
+    <!-- Dashboard Stats Row -->
     <div class="admin-stats-row">
-      <div class="stat-card"><span class="stat-label">Total Staff</span><strong id="admin-stat-staff">0</strong></div>
-      <div class="stat-card"><span class="stat-label">Doctors On Duty</span><strong id="admin-stat-on-duty">0</strong></div>
-      <div class="stat-card"><span class="stat-label">Registered Patients</span><strong id="admin-stat-patients">0</strong></div>
-      <div class="stat-card"><span class="stat-label">Revenue (This Month)</span><strong id="admin-stat-revenue">₹0.00</strong></div>
-      <div class="stat-card"><span class="stat-label">Revenue (All Time)</span><strong id="admin-stat-revenue-all">₹0.00</strong></div>
+      <div class="stat-card">
+        <span class="stat-label">Total Staff</span>
+        <strong id="admin-stat-staff">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Doctors On Duty</span>
+        <strong id="admin-stat-on-duty">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Total Patients</span>
+        <strong id="admin-stat-patients">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Revenue (Total Billed)</span>
+        <strong id="admin-stat-revenue">₹0.00</strong>
+      </div>
     </div>
+
     <div class="grid-layout">
       <div class="main-col">
+        <!-- Create User -->
         <div class="card">
-          <div class="card-title-row"><h2>Create new user</h2><span class="step-tag">Staff &amp; Patient Registration</span></div>
+          <div class="card-title-row">
+            <h2>Create new user</h2>
+            <span class="step-tag">Staff Management</span>
+          </div>
           <form id="admin-user-form" novalidate>
             <div class="admin-form-grid">
-              <div class="form-group"><label for="admin-name">Full name</label><input type="text" id="admin-name" placeholder="e.g. Dr. Rahul Sharma" /></div>
+              <div class="form-group">
+                <label for="admin-name">Full name</label>
+                <input type="text" id="admin-name" placeholder="e.g. Dr. Rahul Sharma" />
+              </div>
               <div class="form-group">
                 <label for="admin-role">Role</label>
                 <select id="admin-role">
@@ -269,90 +331,106 @@
                   <option value="Patient">Patient</option>
                 </select>
               </div>
-              <div class="form-group" id="admin-dept-group"><label for="admin-dept">Department</label><input type="text" id="admin-dept" list="dept-datalist" placeholder="e.g. Cardiology" /><datalist id="dept-datalist"></datalist></div>
-              <div class="form-group"><label for="admin-email">Email</label><input type="email" id="admin-email" placeholder="e.g. staff@example.org" /></div>
-              <div class="form-group"><label for="admin-password">Temporary password</label><input type="password" id="admin-password" placeholder="min. 4 characters" autocomplete="new-password" /></div>
-              <div class="form-group hidden" id="admin-age-group"><label for="admin-age">Age</label><input type="number" id="admin-age" min="0" max="120" step="1" /></div>
-              <div class="form-group hidden" id="admin-phone-group"><label for="admin-phone">Phone</label><input type="tel" id="admin-phone" placeholder="10-digit number" /></div>
+              <div class="form-group">
+                <label for="admin-dept">Department</label>
+                <input type="text" id="admin-dept" placeholder="e.g. Cardiology" />
+              </div>
+              <div class="form-group">
+                <label for="admin-email">Email</label>
+                <input type="email" id="admin-email" placeholder="e.g. staff@example.org" />
+              </div>
             </div>
-            <p id="admin-user-error" class="error-msg hidden"></p>
-            <p id="admin-user-success" class="success-msg hidden"></p>
             <button type="submit" class="btn btn-primary" style="margin-top:0.5rem">Create user</button>
           </form>
         </div>
+
+        <!-- Staff Directory -->
         <div class="card">
-          <div class="card-title-row"><h2>User directory</h2><span id="admin-user-count" class="badge">0 users</span></div>
-          <input type="text" id="admin-staff-search" class="search-bar" placeholder="Search by name, role, department or email..." />
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Email</th><th>Action</th></tr></thead>
-              <tbody id="admin-staff-tbody"></tbody>
-            </table>
+          <div class="card-title-row">
+            <h2>Staff directory</h2>
+            <span id="admin-user-count" class="badge">0 users</span>
           </div>
-        </div>
-        <div class="card">
-          <div class="card-title-row"><h2>Restocking log</h2><span id="admin-restock-count" class="badge">0</span></div>
-          <div id="admin-restock-list" class="empty-state">No restocking recorded yet.</div>
+          <input type="text" id="admin-staff-search" class="search-bar" placeholder="Search staff by name, role, or department..." />
+          <table class="data-table">
+            <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Email</th><th>Action</th></tr></thead>
+            <tbody id="admin-staff-tbody"></tbody>
+          </table>
         </div>
       </div>
+
       <aside class="side-col">
+        <!-- Duty Roster -->
         <div class="card">
-          <div class="card-title-row"><h2>Doctor duty roster</h2><span class="badge">Today</span></div>
-          <p class="hint" style="margin-bottom:0.5rem">Click a status badge to toggle on/off duty.</p>
+          <div class="card-title-row">
+            <h2>Doctor duty roster</h2>
+            <span class="badge">Today</span>
+          </div>
+          <p class="hint" style="margin-bottom:0.5rem">Click a doctor's status badge to toggle on/off duty.</p>
           <div id="admin-roster-list"></div>
         </div>
+
+        <!-- Discounts & Tax -->
         <div class="card">
-          <div class="card-title-row"><h2>Departments</h2><span id="admin-dept-count" class="badge">0</span></div>
-          <div id="admin-dept-list" class="chip-group"></div>
-          <div class="inline-form" style="margin-top:0.75rem">
-            <input type="text" id="admin-new-dept" placeholder="New department" />
-            <button type="button" id="admin-add-dept-btn" class="btn btn-secondary">Add</button>
+          <div class="card-title-row">
+            <h2>Discounts &amp; tax</h2>
+            <span class="badge">Billing rules</span>
           </div>
-          <p id="admin-dept-error" class="error-msg hidden"></p>
+          <table class="data-table">
+            <thead><tr><th>Category</th><th>Rate %</th></tr></thead>
+            <tbody id="admin-discount-tbody"></tbody>
+          </table>
+          <button type="button" id="admin-rules-save-btn" class="btn btn-secondary full-width">Save rates</button>
         </div>
+
+        <!-- Equipment Tracking -->
         <div class="card">
-          <div class="card-title-row"><h2>Discounts &amp; tax</h2><span class="badge">Billing rules</span></div>
-          <div id="admin-rules-form"></div>
-          <p id="admin-rules-error" class="error-msg hidden">Every rate must be a number between 0 and 100.</p>
-          <p id="admin-rules-success" class="success-msg hidden">Billing rules saved.</p>
-          <button type="button" id="admin-rules-save" class="btn btn-secondary full-width">Save rules</button>
-        </div>
-        <div class="card">
-          <div class="card-title-row"><h2>Medical equipment</h2><span id="admin-equip-count" class="badge">0 items</span></div>
+          <div class="card-title-row">
+            <h2>Medical equipment</h2>
+            <span id="admin-equip-count" class="badge">0 items</span>
+          </div>
           <div id="admin-equip-list"></div>
-          <div class="inline-form wrap" style="margin-top:0.75rem">
+          <form id="admin-equip-form" class="inline-form wrap" style="margin-top:0.75rem" novalidate>
             <input type="text" id="admin-equip-name" placeholder="Equipment name" />
-            <button type="button" id="admin-equip-add" class="btn btn-secondary">Add</button>
-          </div>
-          <p id="admin-equip-error" class="error-msg hidden">Enter an equipment name.</p>
+            <input type="text" id="admin-equip-qty" inputmode="numeric" placeholder="Qty" style="max-width:80px" />
+            <button type="submit" class="btn btn-secondary">Add</button>
+          </form>
         </div>
       </aside>
     </div>
   </section>
 
-  <!-- PATIENT -->
+  <!-- PATIENT CONSOLE -->
   <section id="patient-view" class="console-container hidden">
     <div class="console-header">
       <p class="breadcrumb">Patient / <strong>My Health Records</strong></p>
       <h1>My Health Records</h1>
-      <p class="subtitle" id="pat-subtitle">View your prescriptions, lab tests, pharmacy bills, medicine availability and appointments.</p>
+      <p class="subtitle" id="pat-id-line">View your prescriptions, pharmacy bills, medicine availability, upcoming appointments, and request visits.</p>
     </div>
+
     <div class="grid-layout">
       <div class="main-col">
+        <!-- My prescriptions -->
         <div class="card">
-          <div class="card-title-row"><h2>My prescriptions</h2><span id="pat-rx-count" class="badge">0 records</span></div>
+          <div class="card-title-row">
+            <h2>My prescriptions</h2>
+            <span id="pat-rx-count" class="badge">0 records</span>
+          </div>
           <div id="pat-rx-list" class="empty-state">No prescriptions found.</div>
         </div>
+
+        <!-- My last pharmacy bill -->
         <div class="card">
-          <div class="card-title-row"><h2>My lab tests &amp; reports</h2><span id="pat-lab-count" class="badge">0</span></div>
-          <div id="pat-lab-list" class="empty-state">No lab tests ordered.</div>
+          <h2>My last pharmacy bill</h2>
+          <div class="stat-row"><span>Bill No.</span><strong id="pat-last-bill-no">—</strong></div>
+          <div class="stat-row"><span>Amount paid</span><strong id="pat-last-bill-amt">₹0.00</strong></div>
         </div>
+
+        <!-- Check medicine availability -->
         <div class="card">
-          <div class="card-title-row"><h2>My pharmacy bills</h2><span id="pat-bill-count" class="badge">0</span></div>
-          <div id="pat-bill-list" class="empty-state">No bills yet.</div>
-        </div>
-        <div class="card">
-          <div class="card-title-row"><h2>Check medicine availability</h2><span class="badge">Pharmacy stock</span></div>
+          <div class="card-title-row">
+            <h2>Check medicine availability</h2>
+            <span class="badge">Pharmacy stock</span>
+          </div>
           <input type="text" id="pat-stock-search" class="search-bar" placeholder="Search medicines..." />
           <table class="data-table">
             <thead><tr><th>Medicine</th><th>Price</th><th>Availability</th></tr></thead>
@@ -360,37 +438,60 @@
           </table>
         </div>
       </div>
+
       <aside class="side-col">
+        <!-- Upcoming appointments -->
         <div class="card">
-          <div class="card-title-row"><h2>Appointments &amp; visit requests</h2><span id="pat-appt-count" class="badge">0</span></div>
+          <div class="card-title-row">
+            <h2>Appointments &amp; visit requests</h2>
+            <span id="pat-appt-count" class="badge">0</span>
+          </div>
           <div id="pat-appt-list" class="empty-state">No upcoming appointments.</div>
         </div>
+
+        <!-- Request a visit -->
         <div class="card">
           <h2>Request a visit</h2>
           <form id="pat-visit-form" novalidate>
-            <div class="form-group"><label for="pat-visit-doctor">Doctor (on duty)</label><select id="pat-visit-doctor"></select></div>
-            <div class="form-group"><label for="pat-visit-date">Preferred date</label><input type="date" id="pat-visit-date" /></div>
-            <div class="form-group"><label for="pat-visit-reason">Reason for visit</label><textarea id="pat-visit-reason" rows="2" placeholder="Describe your reason for visiting..."></textarea></div>
-            <p id="pat-visit-error" class="error-msg hidden"></p>
+            <div class="form-group">
+              <label for="pat-visit-date">Preferred date</label>
+              <input type="date" id="pat-visit-date" />
+            </div>
+            <div class="form-group">
+              <label for="pat-visit-reason">Reason for visit</label>
+              <textarea id="pat-visit-reason" rows="2" placeholder="Describe your reason for visiting..."></textarea>
+            </div>
             <button type="submit" class="btn btn-primary full-width">Submit visit request</button>
-            <p id="pat-visit-success" class="success-msg hidden">Visit request submitted. It now appears in your appointments list as Requested.</p>
           </form>
         </div>
       </aside>
     </div>
   </section>
 
-  <!-- BILL MODAL -->
+  <!-- BILL PRINT MODAL -->
   <div id="bill-modal-overlay" class="bill-overlay hidden">
-    <div class="bill-modal" role="dialog" aria-modal="true" aria-label="Bill">
+    <div class="bill-modal">
       <div class="bill-modal-actions">
-        <button type="button" class="btn btn-primary" data-action="print-bill">Print Bill</button>
-        <button type="button" class="btn btn-outline" data-action="close-bill">Close</button>
+        <button type="button" id="bill-print-btn" class="btn btn-primary">Print Bill</button>
+        <button type="button" id="bill-close-btn" class="btn btn-outline">Close</button>
       </div>
       <div id="bill-print-content" class="bill-document"></div>
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
+  <!-- MESSAGE / CONFIRM POPUP -->
+  <div id="popup-overlay" class="popup-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="popup-title" aria-describedby="popup-msg">
+    <div id="popup-box" class="popup error">
+      <div id="popup-icon" class="popup-icon">!</div>
+      <h3 id="popup-title"></h3>
+      <p id="popup-msg"></p>
+      <div class="popup-actions">
+        <button type="button" id="popup-cancel" class="btn btn-outline hidden">Cancel</button>
+        <button type="button" id="popup-ok" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
 </body>
 </html>
